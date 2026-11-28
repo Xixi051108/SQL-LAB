@@ -2,6 +2,8 @@ import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { query, pool } from "../server/db.js";
+import { startJudgeStub } from "../tests/ai-server.js";
+const aiStub = await startJudgeStub();
 let child, userId, rosterNumber;
 const exams = [];
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -10,7 +12,12 @@ async function start() {
     process.execPath,
     ["--env-file-if-exists=.env", "server/index.js"],
     {
-      env: { ...process.env, PORT: "3101" },
+      env: {
+        ...process.env,
+        PORT: "3101",
+        DEEPSEEK_BASE_URL: aiStub.base,
+        DEEPSEEK_API_KEY: "local-test-only",
+      },
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     },
@@ -131,4 +138,5 @@ try {
   if (rosterNumber)
     await query("DELETE FROM roster WHERE number=?", [rosterNumber]);
   await pool.end();
+  await aiStub.close();
 }

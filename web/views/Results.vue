@@ -73,7 +73,8 @@ onMounted(load);
             <td>
               <div class="row-actions">
                 <RouterLink :to="'/result/' + r.id" class="text-button"
-                  >查看答卷<ArrowUpRight :size="15" /></RouterLink
+                  >{{ r.status === "review" ? "人工复核" : "查看答卷"
+                  }}<ArrowUpRight :size="15" /></RouterLink
                 ><button
                   v-if="r.status === 'error'"
                   class="text-button"

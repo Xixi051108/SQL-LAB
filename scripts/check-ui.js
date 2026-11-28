@@ -169,8 +169,35 @@ try {
     .getByRole("button", { name: "交卷并查看结果", exact: true })
     .click();
   await student
-    .getByRole("heading", { name: "本次考试已完成" })
-    .waitFor({ timeout: 30000 });
+    .getByRole("heading", { name: /本次考试已完成|等待教师复核/ })
+    .waitFor({ timeout: 120000 });
+  if (
+    await student
+      .getByRole("heading", { name: "等待教师复核", exact: true })
+      .count()
+  ) {
+    await page.goto(student.url());
+    await page
+      .getByRole("heading", { name: "等待教师复核", exact: true })
+      .waitFor();
+    const forms = page.locator(".review-form");
+    while (await forms.count()) {
+      const form = forms.first();
+      await form.getByLabel("复核结论").selectOption("correct");
+      await form
+        .getByLabel("复核理由")
+        .fill("验收使用已审核参考答案，执行结果和题干均符合，确认正确。");
+      const before = await forms.count();
+      await form.getByRole("button", { name: "提交复核", exact: true }).click();
+      await page.waitForFunction(
+        (n) => document.querySelectorAll(".review-form").length < n,
+        before,
+      );
+    }
+    await student
+      .getByRole("heading", { name: "本次考试已完成", exact: true })
+      .waitFor();
+  }
   assert.equal(
     await student.locator(".score-block>strong").textContent(),
     "20/ 20",
@@ -198,7 +225,7 @@ try {
   await row.waitFor({ state: "detached" });
   assert.deepEqual(errors, []);
   console.log(
-    "浏览器验收通过：教师登录、题目新增/修改/审核/删除、页面组卷发布、学生注册、DDL/查询作答、切题保存、刷新恢复、交卷满分、移动端无横向溢出；无页面脚本异常。",
+    "浏览器验收通过：教师学工号登录、名册录入、题目新增/修改/审核/删除、组卷发布、学生注册、DDL/查询作答、切题保存、刷新恢复、三次 AI 评阅及必要人工复核、交卷 20/20、移动端无横向溢出；无页面脚本异常。",
   );
 } catch (e) {
   console.error("浏览器验收失败：" + e.stack);

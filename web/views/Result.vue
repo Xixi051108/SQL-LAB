@@ -9,10 +9,21 @@ import {
   ArrowLeft,
   RotateCw,
 } from "lucide-vue-next";
-import { api, notify, labels, state, statuses } from "../state.js";
+import { api, notify, labels, state, statuses, dateTime } from "../state.js";
 const route = useRoute(),
   attempt = ref(null),
   error = ref("");
+const reviewForms = ref({}),
+  reviewing = ref(null),
+  reviewError = ref("");
+const verdictLabel = (value) =>
+  ({
+    correct: "正确",
+    wrong: "错误",
+    blank: "未作答",
+    error: "评阅异常",
+    review: "待复核",
+  })[value] || value;
 let timer;
 const total = computed(
   () => attempt.value?.questions.reduce((n, q) => n + q.points, 0) || 0,
@@ -24,12 +35,31 @@ const correct = computed(
 async function load() {
   try {
     attempt.value = await api(`/attempts/${route.params.id}`);
+    for (const q of attempt.value.questions)
+      if (q.verdict === "review" && !reviewForms.value[q.id])
+        reviewForms.value[q.id] = { verdict: "", note: "" };
     error.value = "";
     if (["graded", "error", "active"].includes(attempt.value.status))
       clearInterval(timer);
   } catch (e) {
     error.value = e.message;
     clearInterval(timer);
+  }
+}
+async function review(q) {
+  reviewing.value = q.id;
+  reviewError.value = "";
+  try {
+    await api(`/attempts/${attempt.value.id}/questions/${q.id}/review`, {
+      method: "POST",
+      body: reviewForms.value[q.id],
+    });
+    await load();
+    notify("复核结果已保存");
+  } catch (e) {
+    reviewError.value = e.message;
+  } finally {
+    reviewing.value = null;
   }
 }
 async function retry() {
@@ -73,7 +103,10 @@ onUnmounted(() => clearInterval(timer));
         >返回作答</RouterLink
       >
     </div>
-    <div v-else-if="attempt.status !== 'graded'" class="panel grading-state">
+    <div
+      v-else-if="!['graded', 'review'].includes(attempt.status)"
+      class="panel grading-state"
+    >
       <Clock3 :size="30" />
       <h2>
         {{
@@ -84,7 +117,7 @@ onUnmounted(() => clearInterval(timer));
         {{
           attempt.status === "error"
             ? attempt.error_message
-            : "系统正在独立环境中验证每道题，结果会自动更新。"
+            : "正在完成 SQL 执行验证和三次独立 AI 评阅，结果会自动更新。"
         }}
       </p>
       <button
@@ -95,13 +128,17 @@ onUnmounted(() => clearInterval(timer));
         <RotateCw :size="16" />重新判题
       </button>
     </div>
-    <template v-if="attempt.status === 'graded'"
+    <template v-if="['graded', 'review'].includes(attempt.status)"
       ><section class="result-summary">
         <div class="score-block">
-          <span class="eyebrow">YOUR SCORE</span
+          <span class="eyebrow">{{
+            state.user.role === "teacher" ? "EXAM SCORE" : "YOUR SCORE"
+          }}</span
           ><strong
-            >{{ attempt.score }}<small>/ {{ total }}</small></strong
-          ><span>考试总分</span>
+            >{{ attempt.score ?? "—" }}<small>/ {{ total }}</small></strong
+          ><span>{{
+            attempt.status === "review" ? "复核完成后公布总分" : "考试总分"
+          }}</span>
         </div>
         <div class="result-stat">
           <strong
@@ -110,8 +147,19 @@ onUnmounted(() => clearInterval(timer));
           ><span>通过题目</span>
         </div>
         <div class="result-summary-note">
-          <CheckCircle2 :size="24" />
-          <h3>本次考试已完成</h3>
+          <component
+            :is="attempt.status === 'review' ? Clock3 : CheckCircle2"
+            :size="24"
+          />
+          <h3>
+            {{
+              attempt.status === "review" ? "等待教师复核" : "本次考试已完成"
+            }}
+          </h3>
+          <p v-if="attempt.status === 'review'" class="muted small">
+            {{ attempt.questions.filter((q) => q.verdict === "review").length }}
+            道题待复核
+          </p>
         </div>
       </section>
       <section
@@ -122,27 +170,47 @@ onUnmounted(() => clearInterval(timer));
         <div class="result-question-heading">
           <div>
             <component
-              :is="q.verdict === 'correct' ? CheckCircle2 : XCircle"
+              :is="
+                q.verdict === 'review'
+                  ? Clock3
+                  : q.verdict === 'correct'
+                    ? CheckCircle2
+                    : XCircle
+              "
               :size="21"
-              :class="q.verdict === 'correct' ? 'success-text' : 'danger-text'"
+              :class="
+                q.verdict === 'review'
+                  ? 'muted'
+                  : q.verdict === 'correct'
+                    ? 'success-text'
+                    : 'danger-text'
+              "
             />
             <h2>{{ q.position }}. {{ q.title }}</h2>
             <span class="type-tag">{{ labels[q.type] }}</span>
           </div>
-          <strong>{{ q.score }} / {{ q.points }} 分</strong>
+          <strong>{{
+            q.verdict === "review" ? "待复核" : `${q.score} / ${q.points} 分`
+          }}</strong>
         </div>
         <p class="problem-text">{{ q.prompt }}</p>
         <p
           :class="[
             'verdict-line',
-            q.verdict === 'correct' ? 'success-text' : 'danger-text',
+            q.verdict === 'review'
+              ? 'muted'
+              : q.verdict === 'correct'
+                ? 'success-text'
+                : 'danger-text',
           ]"
         >
           {{ q.feedback }}
         </p>
         <div class="answer-comparison">
           <div>
-            <h4>我的答案</h4>
+            <h4>
+              {{ state.user.role === "teacher" ? "学生答案" : "我的答案" }}
+            </h4>
             <pre>{{ formatSQL(q.sql) || "未作答" }}</pre>
           </div>
           <div>
@@ -154,6 +222,82 @@ onUnmounted(() => clearInterval(timer));
           <strong>解题思路</strong>
           <p>{{ q.explanation }}</p>
         </div>
+        <section
+          v-if="state.user.role === 'teacher' && q.judgement"
+          class="review-evidence"
+        >
+          <h3>判题依据</h3>
+          <p>
+            <strong
+              >MySQL 执行判定：{{
+                verdictLabel(q.judgement.program.verdict)
+              }}</strong
+            >
+            · {{ q.judgement.program.feedback }}
+          </p>
+          <div class="ai-votes">
+            <article
+              v-for="vote in q.judgement.votes"
+              :key="vote.round"
+              class="ai-vote"
+            >
+              <div>
+                <strong>AI 评阅 {{ vote.round }}</strong
+                ><span
+                  :class="[
+                    'badge',
+                    vote.verdict === 'correct'
+                      ? 'green'
+                      : vote.verdict === 'error'
+                        ? 'amber'
+                        : 'gray',
+                  ]"
+                  >{{ verdictLabel(vote.verdict) }}</span
+                >
+              </div>
+              <small class="muted">{{ vote.model }}</small>
+              <p>{{ vote.reason }}</p>
+            </article>
+          </div>
+        </section>
+        <form
+          v-if="state.user.role === 'teacher' && q.verdict === 'review'"
+          class="review-form"
+          @submit.prevent="review(q)"
+        >
+          <h3>人工复核</h3>
+          <label
+            >复核结论<select
+              v-model="reviewForms[q.id].verdict"
+              required
+              :disabled="reviewing !== null"
+            >
+              <option value="" disabled>请选择</option>
+              <option value="correct">判为正确（{{ q.points }} 分）</option>
+              <option value="wrong">判为错误（0 分）</option>
+            </select></label
+          >
+          <label
+            >复核理由<textarea
+              v-model="reviewForms[q.id].note"
+              required
+              maxlength="2000"
+              rows="3"
+              :disabled="reviewing !== null"
+              placeholder="说明最终判定依据"
+            />
+          </label>
+          <p v-if="reviewError" class="form-error" role="alert">
+            {{ reviewError }}
+          </p>
+          <button class="button primary" :disabled="reviewing !== null">
+            {{ reviewing === q.id ? "保存中…" : "提交复核" }}
+          </button>
+        </form>
+        <p v-if="q.reviewed_at" class="muted small review-audit">
+          已由 {{ q.reviewer_name || "教师" }} 于
+          {{ dateTime(q.reviewed_at) }} 复核
+        </p>
       </section></template
     ></template
   >

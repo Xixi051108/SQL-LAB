@@ -41,6 +41,7 @@ export const statuses = {
   active: "答题中",
   queued: "等待判题",
   grading: "判题中",
+  review: "待人工复核",
   graded: "已完成",
   error: "判题异常",
   draft: "草稿",

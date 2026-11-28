@@ -8,6 +8,10 @@ import { grade } from "../server/judge.js";
 import { seedQuestions } from "../server/fixtures.js";
 import { formatSQL } from "../shared/sql.js";
 import { expireAttempts, processQueue, recoverQueue } from "../server/exams.js";
+import { migrateJudging } from "../server/migrate.js";
+import { startJudgeStub } from "./ai-server.js";
+let aiStub;
+const previousAI = { ...config.deepseek };
 let server, base;
 const users = [],
   examIds = [],
@@ -23,6 +27,9 @@ const wrong = [
   "DROP TABLE enrollments",
 ];
 test.before(async () => {
+  await migrateJudging();
+  aiStub = await startJudgeStub();
+  Object.assign(config.deepseek, { base: aiStub.base, key: "local-test-only" });
   server = createApp().listen(0, "127.0.0.1");
   await new Promise((r) => server.on("listening", r));
   base = "http://127.0.0.1:" + server.address().port;
@@ -43,8 +50,16 @@ test.after(async () => {
   for (const number of rosterNumbers)
     await query("DELETE FROM roster WHERE number=?", [number]);
   await new Promise((r) => server.close(r));
+  Object.assign(config.deepseek, previousAI);
+  await aiStub.close();
   await pool.end();
 });
+test.beforeEach(() =>
+  aiStub.setResponse(() => ({
+    verdict: "correct",
+    reason: "测试评阅：满足要求",
+  })),
+);
 function client() {
   let cookie = "";
   return async (path, method = "GET", body) => {
@@ -295,6 +310,10 @@ test("注册、权限、题库 CRUD、审核、快照及完整交卷计分", asy
   const result = await a(`/attempts/${aid}`);
   assert.equal(result.data.status, "graded");
   assert.equal(result.data.score, 10);
+  assert(!("judgement" in result.data.questions[0]));
+  const teacherView = (await t(`/attempts/${aid}`)).data;
+  assert.equal(teacherView.questions[0].judgement.votes.length, 3);
+  assert.equal(teacherView.questions[0].judgement.program.verdict, "correct");
   assert.equal(
     result.data.questions[0].reference_sql,
     seedQuestions[0].reference_sql,
@@ -347,7 +366,7 @@ test("截止后拒绝写入，并按最后保存答案自动交卷", async () =>
   await register(b);
   assert.equal((await b(`/exams/${eid}/start`, "POST", {})).status, 409);
 });
-test("DeepSeek 不可用时，已发布考试仍可提交并计分", async () => {
+test("DeepSeek 不可用时，仍可交卷，成绩留空并转人工复核", async () => {
   const previous = config.deepseek.key;
   config.deepseek.key = "";
   try {
@@ -369,8 +388,19 @@ test("DeepSeek 不可用时，已发布考试仍可提交并计分", async () =>
     });
     await processQueue();
     const result = await a(`/attempts/${aid}`);
-    assert.equal(result.data.status, "graded");
-    assert.equal(result.data.score, 10);
+    assert.equal(result.data.status, "review");
+    assert.equal(result.data.score, null);
+    assert.equal(result.data.questions[0].score, null);
+    assert.equal(
+      (
+        await t(`/attempts/${aid}/questions/${eq.id}/review`, "POST", {
+          verdict: "correct",
+          note: "依据执行结果确认答案正确",
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await a(`/attempts/${aid}`)).data.score, 10);
   } finally {
     config.deepseek.key = previous;
   }
@@ -402,4 +432,229 @@ test("判题异常保留空成绩，教师可重试；恢复函数找回中断�
   await recoverQueue();
   await processQueue();
   assert.equal((await a(`/attempts/${aid}`)).data.status, "graded");
+});
+
+async function reviewSubmission(t, s, types = ["select"], wrong = false) {
+  await register(s);
+  const bank = (await t("/questions")).data;
+  const selected = types.map((type) =>
+    bank.find((q) => q.type === type && q.status === "approved"),
+  );
+  const eid = await makeExam(t, selected);
+  const aid = (await s(`/exams/${eid}/start`, "POST", {})).data.id;
+  const questions = (await s(`/attempts/${aid}`)).data.questions;
+  const answers = questions.map((q, i) => ({
+    question_id: q.id,
+    sql: wrong ? "SELECT 1" : selected[i].reference_sql,
+  }));
+  await s(`/attempts/${aid}/submit`, "POST", { answers });
+  await processQueue();
+  return { aid, questions };
+}
+
+test("三次 AI 两票一致也不能多数决；教师复核有权限与理由校验", async () => {
+  aiStub.setResponse((input) => ({
+    verdict: input.round === 3 ? "wrong" : "correct",
+    reason: "独立意见 " + input.round,
+  }));
+  const t = await teacher(),
+    s = client(),
+    other = client();
+  const {
+    aid,
+    questions: [q],
+  } = await reviewSubmission(t, s);
+  const result = (await s(`/attempts/${aid}`)).data;
+  assert.equal(result.status, "review");
+  assert.equal(result.score, null);
+  assert.equal(result.questions[0].score, null);
+  assert(!("judgement" in result.questions[0]));
+  const detail = (await t(`/attempts/${aid}`)).data.questions[0];
+  assert.deepEqual(
+    detail.judgement.votes.map((v) => v.verdict),
+    ["correct", "correct", "wrong"],
+  );
+  assert.equal(
+    (
+      await s(`/attempts/${aid}/questions/${q.id}/review`, "POST", {
+        verdict: "correct",
+        note: "伪造教师",
+      })
+    ).status,
+    403,
+  );
+  await register(other);
+  assert.equal((await other(`/attempts/${aid}`)).status, 403);
+  assert.equal(
+    (
+      await t(`/attempts/${aid}/questions/${q.id}/review`, "POST", {
+        verdict: "correct",
+        note: "",
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await t(`/attempts/${aid}/questions/${q.id}/review`, "POST", {
+        verdict: "maybe",
+        note: "无效结论",
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await t(`/attempts/${aid}/questions/99999999/review`, "POST", {
+        verdict: "correct",
+        note: "错题编号",
+      })
+    ).status,
+    404,
+  );
+  assert.equal(
+    (
+      await t(`/attempts/${aid}/questions/${q.id}/review`, "POST", {
+        verdict: "correct",
+        note: "人工核对后确认正确",
+      })
+    ).status,
+    200,
+  );
+  const final = (await s(`/attempts/${aid}`)).data;
+  assert.equal(final.score, 10);
+  assert.equal(final.status, "graded");
+  assert.equal(final.questions[0].reviewer_name, "陈明");
+  assert.equal(final.questions[0].review_note, "人工核对后确认正确");
+  assert(final.questions[0].reviewed_at);
+  assert.equal(
+    (
+      await t(`/attempts/${aid}/questions/${q.id}/review`, "POST", {
+        verdict: "wrong",
+        note: "重复修改",
+      })
+    ).status,
+    409,
+  );
+});
+
+test("AI 全票通过但执行不通过，必须复核；人工最终裁定可以覆盖模型与程序", async () => {
+  const t = await teacher(),
+    s = client();
+  const {
+    aid,
+    questions: [q],
+  } = await reviewSubmission(t, s, ["select"], true);
+  const detail = (await t(`/attempts/${aid}`)).data;
+  assert.equal(detail.status, "review");
+  assert.equal(detail.questions[0].judgement.program.verdict, "wrong");
+  assert.equal(
+    (
+      await t(`/attempts/${aid}/questions/${q.id}/review`, "POST", {
+        verdict: "correct",
+        note: "教师核对题意后裁定给分",
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await s(`/attempts/${aid}`)).data.score, 10);
+});
+
+test("三次 AI 全判错误且执行错误时自动记零分", async () => {
+  aiStub.setResponse(() => ({ verdict: "wrong", reason: "不满足题意" }));
+  const t = await teacher(),
+    s = client();
+  const { aid } = await reviewSubmission(t, s, ["select"], true);
+  const detail = (await s(`/attempts/${aid}`)).data;
+  assert.equal(detail.status, "graded");
+  assert.equal(detail.score, 0);
+  assert.equal(detail.questions[0].verdict, "wrong");
+});
+
+test("单次 AI 调用故障不得视作同意或直接判错，转人工并保存三次记录", async () => {
+  aiStub.setResponse((input) =>
+    input.round === 2
+      ? { httpError: 503 }
+      : { verdict: "correct", reason: "通过" },
+  );
+  const t = await teacher(),
+    s = client();
+  const {
+    aid,
+    questions: [q],
+  } = await reviewSubmission(t, s);
+  const detail = (await t(`/attempts/${aid}`)).data;
+  assert.equal(detail.status, "review");
+  assert.equal(detail.score, null);
+  assert.deepEqual(
+    detail.questions[0].judgement.votes.map((v) => v.verdict),
+    ["correct", "error", "correct"],
+  );
+  await t(`/attempts/${aid}/questions/${q.id}/review`, "POST", {
+    verdict: "wrong",
+    note: "人工确认错误",
+  });
+  assert.equal((await s(`/attempts/${aid}`)).data.score, 0);
+});
+
+test("多题分批复核前总分留空，并发重复复核只接受一次", async () => {
+  aiStub.setResponse((input) => ({
+    verdict: input.round === 3 ? "wrong" : "correct",
+    reason: "分歧",
+  }));
+  const t = await teacher(),
+    s = client();
+  const { aid, questions } = await reviewSubmission(t, s, [
+    "select",
+    "create_table",
+  ]);
+  const responses = await Promise.all(
+    [1, 2].map(() =>
+      t(`/attempts/${aid}/questions/${questions[0].id}/review`, "POST", {
+        verdict: "correct",
+        note: "第一题确认通过",
+      }),
+    ),
+  );
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+  const partial = (await s(`/attempts/${aid}`)).data;
+  assert.equal(partial.status, "review");
+  assert.equal(partial.score, null);
+  assert.equal(partial.questions[0].score, 10);
+  await t(`/attempts/${aid}/questions/${questions[1].id}/review`, "POST", {
+    verdict: "wrong",
+    note: "第二题确认不通过",
+  });
+  const final = (await s(`/attempts/${aid}`)).data;
+  assert.equal(final.status, "graded");
+  assert.equal(final.score, 10);
+});
+
+test("恢复队列复用已保存 AI 证据，待复核记录及原有历史成绩不被重置", async () => {
+  const t = await teacher(),
+    s = client();
+  const { aid } = await reviewSubmission(t, s);
+  const before = aiStub.calls.length;
+  await query("UPDATE attempts SET status='grading' WHERE id=?", [aid]);
+  await recoverQueue();
+  await processQueue();
+  assert.equal(aiStub.calls.length, before);
+  assert.equal((await s(`/attempts/${aid}`)).data.score, 10);
+  aiStub.setResponse((input) => ({
+    verdict: input.round === 3 ? "wrong" : "correct",
+    reason: "分歧",
+  }));
+  const second = await reviewSubmission(t, client());
+  await recoverQueue();
+  assert.equal((await t(`/attempts/${second.aid}`)).data.status, "review");
+  const [history] = await query(
+    "SELECT id,status,score FROM attempts WHERE id=?",
+    [aid],
+  );
+  await migrateJudging();
+  await migrateJudging();
+  assert.deepEqual(
+    (await query("SELECT id,status,score FROM attempts WHERE id=?", [aid]))[0],
+    history,
+  );
 });

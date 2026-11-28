@@ -2351,6 +2351,59 @@ td strong {
     flex-shrink: 0;
   }
 }
+.review-evidence,
+.review-form {
+  margin-top: 24px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border, #e3eaf0);
+}
+.review-evidence > p {
+  margin: 12px 0;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.ai-votes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.ai-vote {
+  padding: 16px;
+  border: 1px solid #e3eaf0;
+  border-radius: 10px;
+  min-width: 0;
+}
+.ai-vote > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ai-vote small {
+  display: block;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.ai-vote p {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.review-form {
+  max-width: 680px;
+}
+.review-form h3 {
+  margin-bottom: 18px;
+}
+.review-audit {
+  margin-top: 18px;
+}
+@media (max-width: 900px) {
+  .ai-votes {
+    grid-template-columns: 1fr;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

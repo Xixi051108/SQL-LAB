@@ -211,7 +211,7 @@ onMounted(load);
             v-for="s in [
               { name: '业务数据库', ok: system.database },
               { name: 'SQL 判题环境', ok: system.judge },
-              { name: 'DeepSeek 出题', ok: system.deepseek },
+              { name: 'DeepSeek 出题与判题', ok: system.deepseek },
             ]"
             :key="s.name"
           >

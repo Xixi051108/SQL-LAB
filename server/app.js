@@ -25,6 +25,7 @@ import {
   finalize,
   saveAnswers,
   expireAttempts,
+  reviewAnswer,
 } from "./exams.js";
 
 export const types = [
@@ -547,7 +548,7 @@ export function createApp() {
     await expireAttempts();
     const a = await getAttempt(id(req.params.id), req.session.user);
     const rows = await query(
-      "SELECT eq.*,a.sql_text,a.saved_at,a.score,a.verdict,a.feedback FROM exam_questions eq LEFT JOIN answers a ON a.exam_question_id=eq.id AND a.attempt_id=? WHERE eq.exam_id=? ORDER BY eq.position",
+      "SELECT eq.*,a.sql_text,a.saved_at,a.score,a.verdict,a.feedback,a.judgement,a.review_note,a.reviewed_at,u.name AS reviewer_name FROM exam_questions eq LEFT JOIN answers a ON a.exam_question_id=eq.id AND a.attempt_id=? LEFT JOIN users u ON u.id=a.reviewed_by WHERE eq.exam_id=? ORDER BY eq.position",
       [a.id, a.exam_id],
     );
     const showAnswers =
@@ -567,6 +568,12 @@ export function createApp() {
         score: row.score,
         verdict: row.verdict,
         feedback: row.feedback,
+        review_note: row.review_note,
+        reviewed_at: row.reviewed_at,
+        reviewer_name: row.reviewer_name,
+        ...(req.session.user.role === "teacher"
+          ? { judgement: row.judgement ? json(row.judgement) : null }
+          : {}),
         ...(showAnswers
           ? { reference_sql: q.reference_sql, explanation: q.explanation }
           : {}),
@@ -606,6 +613,21 @@ export function createApp() {
     if (!result.affectedRows) throw fail("仅异常答卷可以重新判题", 409);
     res.json({ ok: true });
   });
+  app.post(
+    "/api/attempts/:id/questions/:questionId/review",
+    teacher,
+    async (req, res) => {
+      res.json(
+        await reviewAnswer(
+          id(req.params.id),
+          id(req.params.questionId),
+          req.session.user.id,
+          req.body.verdict,
+          req.body.note,
+        ),
+      );
+    },
+  );
   app.use("/api", (req, res) => res.status(404).json({ error: "接口不存在" }));
   app.use(express.static(path.resolve("dist")));
   app.get("/{*path}", (req, res) =>

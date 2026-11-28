@@ -1,5 +1,5 @@
 import { query, transaction, json } from "./db.js";
-import { grade } from "./judge.js";
+import { gradeAnswer } from "./grading.js";
 export const fail = (message, status = 400) =>
   Object.assign(new Error(message), { status });
 export async function getAttempt(id, user) {
@@ -96,27 +96,48 @@ export async function processQueue() {
           id,
         ]);
         const questions = await query(
-          "SELECT eq.*,a.sql_text FROM exam_questions eq LEFT JOIN answers a ON a.exam_question_id=eq.id AND a.attempt_id=? WHERE eq.exam_id=? ORDER BY eq.position",
+          "SELECT eq.*,a.sql_text,a.judgement,a.verdict FROM exam_questions eq LEFT JOIN answers a ON a.exam_question_id=eq.id AND a.attempt_id=? WHERE eq.exam_id=? ORDER BY eq.position",
           [id, a.exam_id],
         );
-        const results = [];
-        let score = 0;
         for (const q of questions) {
-          const result = await grade(json(q.snapshot), q.sql_text || "");
-          const points = result.passed ? q.points : 0;
-          score += points;
-          results.push({ id: q.id, sql: q.sql_text || "", points, ...result });
+          // 已完成的评阅随题保存；重启或重试保留这三次结果，不重复请求模型。
+          if (
+            q.judgement &&
+            ["correct", "wrong", "blank", "review"].includes(q.verdict)
+          )
+            continue;
+          const result = await gradeAnswer(json(q.snapshot), q.sql_text || "");
+          const points =
+            result.verdict === "review" ? null : result.passed ? q.points : 0;
+          await query(
+            "INSERT INTO answers(attempt_id,exam_question_id,sql_text,saved_at,score,verdict,feedback,judgement) VALUES(?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE score=VALUES(score),verdict=VALUES(verdict),feedback=VALUES(feedback),judgement=VALUES(judgement)",
+            [
+              id,
+              q.id,
+              q.sql_text || "",
+              new Date(),
+              points,
+              result.verdict,
+              result.feedback,
+              JSON.stringify(result.judgement),
+            ],
+          );
         }
         await transaction(async (cx) => {
-          for (const r of results)
-            await query(
-              "INSERT INTO answers(attempt_id,exam_question_id,sql_text,saved_at,score,verdict,feedback) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE score=VALUES(score),verdict=VALUES(verdict),feedback=VALUES(feedback)",
-              [id, r.id, r.sql, new Date(), r.points, r.verdict, r.feedback],
-              cx,
-            );
+          const [summary] = await query(
+            "SELECT COUNT(*) AS n,SUM(verdict='review') AS pending,SUM(score) AS score FROM answers WHERE attempt_id=?",
+            [id],
+            cx,
+          );
+          if (summary.n !== questions.length)
+            throw new Error("答卷题目结果不完整");
           await query(
-            "UPDATE attempts SET status='graded',score=?,error_message=NULL WHERE id=?",
-            [score, id],
+            "UPDATE attempts SET status=?,score=?,error_message=NULL WHERE id=?",
+            [
+              Number(summary.pending) ? "review" : "graded",
+              Number(summary.pending) ? null : Number(summary.score || 0),
+              id,
+            ],
             cx,
           );
         });
@@ -131,6 +152,67 @@ export async function processQueue() {
   } finally {
     workerBusy = false;
   }
+}
+export async function reviewAnswer(
+  attemptId,
+  questionId,
+  reviewerId,
+  verdict,
+  note,
+) {
+  if (
+    !["correct", "wrong"].includes(verdict) ||
+    typeof note !== "string" ||
+    !note.trim() ||
+    note.length > 2000
+  )
+    throw fail("请选择正确或错误，并填写不超过 2000 字的复核理由");
+  return transaction(async (cx) => {
+    const [attempt] = await query(
+      "SELECT status FROM attempts WHERE id=? FOR UPDATE",
+      [attemptId],
+      cx,
+    );
+    if (!attempt) throw fail("答卷不存在", 404);
+    if (attempt.status !== "review") throw fail("该答卷当前无需人工复核", 409);
+    const [answer] = await query(
+      "SELECT a.id,a.verdict,eq.points FROM answers a JOIN exam_questions eq ON eq.id=a.exam_question_id WHERE a.attempt_id=? AND a.exam_question_id=?",
+      [attemptId, questionId],
+      cx,
+    );
+    if (!answer) throw fail("题目不属于该答卷", 404);
+    if (answer.verdict !== "review")
+      throw fail("该题已完成判定，不能重复复核", 409);
+    await query(
+      "UPDATE answers SET score=?,verdict=?,feedback=?,reviewed_by=?,reviewed_at=?,review_note=? WHERE id=?",
+      [
+        verdict === "correct" ? answer.points : 0,
+        verdict === "correct" ? "correct" : "wrong",
+        `教师复核：${note.trim()}`,
+        reviewerId,
+        new Date(),
+        note.trim(),
+        answer.id,
+      ],
+      cx,
+    );
+    const [summary] = await query(
+      "SELECT SUM(verdict='review') AS pending,SUM(score) AS score FROM answers WHERE attempt_id=?",
+      [attemptId],
+      cx,
+    );
+    const status = Number(summary.pending) ? "review" : "graded";
+    await query(
+      "UPDATE attempts SET status=?,score=? WHERE id=?",
+      [
+        status,
+        Number(summary.pending) ? null : Number(summary.score || 0),
+        attemptId,
+      ],
+      cx,
+    );
+    return { status };
+  });
 }
 export async function expireAttempts() {
   await query(

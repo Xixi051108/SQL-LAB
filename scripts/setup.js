@@ -6,6 +6,7 @@ import { hashPassword } from "../server/auth.js";
 import { seedQuestions } from "../server/fixtures.js";
 import { validateReference } from "../server/judge.js";
 import { migrateRoster } from "../server/roster.js";
+import { migrateJudging } from "../server/migrate.js";
 if (!config.judge.password)
   throw new Error(
     "缺少 JUDGE_PASSWORD；请运行 node scripts/init-env.js 并配置 .env",
@@ -64,6 +65,7 @@ try {
   }
   console.log("数据库表和受限判题账号已就绪。");
   await migrateRoster(admin);
+  await migrateJudging(admin);
   let [teacher] = await query("SELECT id FROM users WHERE username='T2026001'");
   if (!teacher) {
     const result = await query(

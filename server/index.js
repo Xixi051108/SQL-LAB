@@ -2,9 +2,11 @@ import { createApp } from "./app.js";
 import { pool, query } from "./db.js";
 import { recoverQueue, expireAttempts, processQueue } from "./exams.js";
 import { config } from "./config.js";
+import { migrateJudging } from "./migrate.js";
 let ticking = false;
 try {
   await query("SELECT 1 FROM users LIMIT 1");
+  await migrateJudging();
   await recoverQueue();
   const app = createApp();
   const server = app.listen(config.port, "127.0.0.1", () =>

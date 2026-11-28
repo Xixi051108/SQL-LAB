@@ -26,6 +26,10 @@ export const config = {
       "",
     ),
     model: process.env.DEEPSEEK_MODEL || "deepseek-chat",
+    judgeTimeout: Math.max(
+      100,
+      Math.min(120000, Number(process.env.AI_JUDGE_TIMEOUT_MS || 45000)),
+    ),
   },
 };
 if (

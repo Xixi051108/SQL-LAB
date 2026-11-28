@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS attempts (
  id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
  exam_id BIGINT UNSIGNED NOT NULL,
  user_id BIGINT UNSIGNED NOT NULL,
- status ENUM('active','queued','grading','graded','error') NOT NULL DEFAULT 'active',
+ status ENUM('active','queued','grading','review','graded','error') NOT NULL DEFAULT 'active',
  started_at DATETIME(3) NOT NULL,
  submitted_at DATETIME(3) NULL,
  score INT UNSIGNED NULL,
@@ -75,11 +75,16 @@ CREATE TABLE IF NOT EXISTS answers (
  sql_text TEXT NOT NULL,
  saved_at DATETIME(3) NOT NULL,
  score INT UNSIGNED NULL,
- verdict ENUM('correct','wrong','blank','error') NULL,
+ verdict ENUM('correct','wrong','blank','error','review') NULL,
  feedback TEXT NULL,
+ judgement JSON NULL,
+ reviewed_by BIGINT UNSIGNED NULL,
+ reviewed_at DATETIME(3) NULL,
+ review_note TEXT NULL,
  UNIQUE KEY uq_answer (attempt_id,exam_question_id),
  FOREIGN KEY (attempt_id) REFERENCES attempts(id) ON DELETE CASCADE,
- FOREIGN KEY (exam_question_id) REFERENCES exam_questions(id)
+ FOREIGN KEY (exam_question_id) REFERENCES exam_questions(id),
+ CONSTRAINT fk_answer_reviewer FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS sessions (
  sid VARCHAR(128) PRIMARY KEY,
