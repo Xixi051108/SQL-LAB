@@ -2362,6 +2362,65 @@ td strong {
   font-size: 13px;
   line-height: 1.7;
 }
+.question-fields {
+  margin: 20px 0;
+  padding: 20px;
+  background: #f7f9fc;
+  border-radius: 12px;
+}
+.question-fields h3 {
+  margin: 0 0 16px;
+}
+.question-fields .text-button + .text-button {
+  margin-left: 18px;
+}
+.option-edit {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 14px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.rubric-edit {
+  display: grid;
+  grid-template-columns: 1fr 90px;
+  gap: 16px;
+}
+.written-answer {
+  padding: 26px;
+}
+.choice-list {
+  display: grid;
+  gap: 14px;
+}
+.choice-answer {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 18px;
+  border: 1px solid #dce5ef;
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: 400;
+}
+.choice-answer:has(input:checked) {
+  border-color: #244d73;
+  background: #f1f6fc;
+}
+.choice-answer input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+  accent-color: #234c70;
+}
+.blank-answers {
+  display: grid;
+  gap: 8px;
+}
+.written-answer > p {
+  margin: 18px 0 0;
+}
 .ai-votes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

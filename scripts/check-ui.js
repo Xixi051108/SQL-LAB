@@ -85,6 +85,7 @@ try {
   await page
     .getByRole("checkbox", { name: new RegExp(title + " 修改") })
     .check();
+  await page.getByRole("button", { name: "均分 100 分", exact: true }).click();
   await page.getByRole("button", { name: "保存草稿", exact: true }).click();
   await page.getByRole("row").filter({ hasText: examTitle }).waitFor();
   const [exam] = await query("SELECT id FROM exams WHERE title=?", [examTitle]);
@@ -200,7 +201,7 @@ try {
   }
   assert.equal(
     await student.locator(".score-block>strong").textContent(),
-    "20/ 20",
+    "100/ 100",
   );
   await student.screenshot({
     path: "output/playwright/result.png",
@@ -225,7 +226,7 @@ try {
   await row.waitFor({ state: "detached" });
   assert.deepEqual(errors, []);
   console.log(
-    "浏览器验收通过：教师学工号登录、名册录入、题目新增/修改/审核/删除、组卷发布、学生注册、DDL/查询作答、切题保存、刷新恢复、三次 AI 评阅及必要人工复核、交卷 20/20、移动端无横向溢出；无页面脚本异常。",
+    "浏览器验收通过：教师学工号登录、名册录入、题目新增/修改/审核/删除、组卷发布、学生注册、DDL/查询作答、切题保存、刷新恢复、三次 AI 评阅及必要人工复核、交卷 100/100、移动端无横向溢出；无页面脚本异常。",
   );
 } catch (e) {
   console.error("浏览器验收失败：" + e.stack);

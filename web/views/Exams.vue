@@ -58,7 +58,18 @@ function toggle(q) {
     form.value.questions = form.value.questions.filter((x) => x.id !== q.id);
   else form.value.questions.push({ id: q.id, points: 10 });
 }
+function balance() {
+  const n = form.value.questions.length;
+  if (n)
+    form.value.questions.forEach(
+      (q, i) => (q.points = Math.floor(100 / n) + (i < 100 % n ? 1 : 0)),
+    );
+}
 async function save() {
+  if (form.value.questions.length && total.value !== 100) {
+    error.value = "试卷满分须为 100 分，可点击“均分 100 分”";
+    return;
+  }
   busy.value = true;
   error.value = "";
   try {
@@ -220,8 +231,16 @@ onMounted(() => load().catch((e) => notify(e.message, true)));
         </div>
         <div class="selection-heading">
           <h3>选择题目</h3>
+          <button
+            type="button"
+            class="text-button"
+            :disabled="!form.questions.length"
+            @click="balance"
+          >
+            均分 100 分
+          </button>
           <span class="muted small"
-            >已选 {{ form.questions.length }} 题 · {{ total }} 分</span
+            >已选 {{ form.questions.length }} 题 · {{ total }} / 100 分</span
           >
         </div>
         <div v-if="!bank.length" class="empty-state">

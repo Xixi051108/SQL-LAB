@@ -6,209 +6,227 @@ TAP version 13
 # Subtest: 真实 MySQL 判题：select 正确及错误答案
 ok 1 - 真实 MySQL 判题：select 正确及错误答案
   ---
-  duration_ms: 1075.1417
+  duration_ms: 974.0573
   type: 'test'
   ...
 # Subtest: 真实 MySQL 判题：insert 正确及错误答案
 ok 2 - 真实 MySQL 判题：insert 正确及错误答案
   ---
-  duration_ms: 1106.9225
+  duration_ms: 1106.848
   type: 'test'
   ...
 # Subtest: 真实 MySQL 判题：update 正确及错误答案
 ok 3 - 真实 MySQL 判题：update 正确及错误答案
   ---
-  duration_ms: 941.1368
+  duration_ms: 1079.8763
   type: 'test'
   ...
 # Subtest: 真实 MySQL 判题：delete 正确及错误答案
 ok 4 - 真实 MySQL 判题：delete 正确及错误答案
   ---
-  duration_ms: 951.5959
+  duration_ms: 1091.1138
   type: 'test'
   ...
 # Subtest: 真实 MySQL 判题：create_table 正确及错误答案
 ok 5 - 真实 MySQL 判题：create_table 正确及错误答案
   ---
-  duration_ms: 1240.1397
+  duration_ms: 1360.7864
   type: 'test'
   ...
 # Subtest: 真实 MySQL 判题：alter_table 正确及错误答案
 ok 6 - 真实 MySQL 判题：alter_table 正确及错误答案
   ---
-  duration_ms: 1442.3044
+  duration_ms: 1534.4148
   type: 'test'
   ...
 # Subtest: 真实 MySQL 判题：drop_table 正确及错误答案
 ok 7 - 真实 MySQL 判题：drop_table 正确及错误答案
   ---
-  duration_ms: 858.0449
+  duration_ms: 1041.5847
   type: 'test'
   ...
 # Subtest: 等价 SQL、别名和不同约束名称可通过
 ok 8 - 等价 SQL、别名和不同约束名称可通过
   ---
-  duration_ms: 1264.6352
+  duration_ms: 1447.7065
   type: 'test'
   ...
 # Subtest: 真实 MySQL 比较重复行及排序
 ok 9 - 真实 MySQL 比较重复行及排序
   ---
-  duration_ms: 581.2236
+  duration_ms: 644.572
   type: 'test'
   ...
 # Subtest: 每次判题恢复初始环境
 ok 10 - 每次判题恢复初始环境
   ---
-  duration_ms: 1155.963
+  duration_ms: 1423.3522
   type: 'test'
   ...
 # Subtest: 格式化后的查询与建表答案保持判题结果
 ok 11 - 格式化后的查询与建表答案保持判题结果
   ---
-  duration_ms: 1396.5603
+  duration_ms: 1377.9517
   type: 'test'
   ...
 # Subtest: 改表支持修改/删除列、增删主外键与唯一约束
 ok 12 - 改表支持修改/删除列、增删主外键与唯一约束
   ---
-  duration_ms: 4024.6718
+  duration_ms: 4767.1034
   type: 'test'
   ...
 # Subtest: 判题账号不能读取业务库
 ok 13 - 判题账号不能读取业务库
   ---
-  duration_ms: 7.8125
+  duration_ms: 2.6955
   type: 'test'
   ...
 # Subtest: 真实执行超时被终止，后续判题仍然可用
 ok 14 - 真实执行超时被终止，后续判题仍然可用
   ---
-  duration_ms: 838.1523
+  duration_ms: 778.4695
   type: 'test'
   ...
 # Subtest: 流式结果上限保护
 ok 15 - 流式结果上限保护
   ---
-  duration_ms: 303.6707
+  duration_ms: 254.1443
   type: 'test'
   ...
 # Subtest: 注册、权限、题库 CRUD、审核、快照及完整交卷计分
 ok 16 - 注册、权限、题库 CRUD、审核、快照及完整交卷计分
   ---
-  duration_ms: 1878.3864
+  duration_ms: 1539.5427
   type: 'test'
   ...
 # Subtest: 截止后拒绝写入，并按最后保存答案自动交卷
 ok 17 - 截止后拒绝写入，并按最后保存答案自动交卷
   ---
-  duration_ms: 1140.6119
+  duration_ms: 787.9264
   type: 'test'
   ...
 # 请求失败 POST /api/questions/generate Error
 # Subtest: DeepSeek 不可用时，仍可交卷，成绩留空并转人工复核
 ok 18 - DeepSeek 不可用时，仍可交卷，成绩留空并转人工复核
   ---
-  duration_ms: 837.8339
+  duration_ms: 917.9893
   type: 'test'
   ...
-# 判题任务失败 47 Error
+# 判题任务失败 89 Error
 # Subtest: 判题异常保留空成绩，教师可重试；恢复函数找回中断任务
 ok 19 - 判题异常保留空成绩，教师可重试；恢复函数找回中断任务
   ---
-  duration_ms: 935.6728
+  duration_ms: 834.0004
   type: 'test'
   ...
 # Subtest: 三次 AI 两票一致也不能多数决；教师复核有权限与理由校验
 ok 20 - 三次 AI 两票一致也不能多数决；教师复核有权限与理由校验
   ---
-  duration_ms: 1314.2706
+  duration_ms: 991.7355
   type: 'test'
   ...
 # Subtest: AI 全票通过但执行不通过，必须复核；人工最终裁定可以覆盖模型与程序
 ok 21 - AI 全票通过但执行不通过，必须复核；人工最终裁定可以覆盖模型与程序
   ---
-  duration_ms: 833.5768
+  duration_ms: 607.4175
   type: 'test'
   ...
 # Subtest: 三次 AI 全判错误且执行错误时自动记零分
 ok 22 - 三次 AI 全判错误且执行错误时自动记零分
   ---
-  duration_ms: 864.1371
+  duration_ms: 563.855
   type: 'test'
   ...
 # Subtest: 单次 AI 调用故障不得视作同意或直接判错，转人工并保存三次记录
 ok 23 - 单次 AI 调用故障不得视作同意或直接判错，转人工并保存三次记录
   ---
-  duration_ms: 1192.2857
+  duration_ms: 810.8538
   type: 'test'
   ...
 # Subtest: 多题分批复核前总分留空，并发重复复核只接受一次
 ok 24 - 多题分批复核前总分留空，并发重复复核只接受一次
   ---
-  duration_ms: 1853.6616
+  duration_ms: 1739.4813
   type: 'test'
   ...
 # Subtest: 恢复队列复用已保存 AI 证据，待复核记录及原有历史成绩不被重置
 ok 25 - 恢复队列复用已保存 AI 证据，待复核记录及原有历史成绩不被重置
   ---
-  duration_ms: 1889.9782
+  duration_ms: 1589.6364
+  type: 'test'
+  ...
+# Subtest: 五类混合题100分：全对、部分正确、全错；交卷前不泄露答案规则
+ok 26 - 五类混合题100分：全对、部分正确、全错；交卷前不泄露答案规则
+  ---
+  duration_ms: 1872.1942
+  type: 'test'
+  ...
+# Subtest: 简答三次分数分歧支持人工小数分，非法分值和重复复核被拒绝
+ok 27 - 简答三次分数分歧支持人工小数分，非法分值和重复复核被拒绝
+  ---
+  duration_ms: 867.7626
+  type: 'test'
+  ...
+# Subtest: 发布必须100分，并校验选择和填空的作答格式
+ok 28 - 发布必须100分，并校验选择和填空的作答格式
+  ---
+  duration_ms: 335.0074
   type: 'test'
   ...
 # Subtest: 名册外编号及姓名不匹配均不得注册
-ok 26 - 名册外编号及姓名不匹配均不得注册
+ok 29 - 名册外编号及姓名不匹配均不得注册
   ---
-  duration_ms: 203.3854
+  duration_ms: 223.5378
   type: 'test'
   ...
 # Subtest: 学生身份来自名册，不能通过请求伪造教师身份
-ok 27 - 学生身份来自名册，不能通过请求伪造教师身份
+ok 30 - 学生身份来自名册，不能通过请求伪造教师身份
   ---
-  duration_ms: 123.3465
+  duration_ms: 139.8455
   type: 'test'
   ...
 # Subtest: 名单中的教师可注册，按工号登录并显示名册姓名
-ok 28 - 名单中的教师可注册，按工号登录并显示名册姓名
+ok 31 - 名单中的教师可注册，按工号登录并显示名册姓名
   ---
-  duration_ms: 206.0231
+  duration_ms: 212.4652
   type: 'test'
   ...
 # Subtest: 停用未注册人员阻止注册，启用后可注册
-ok 29 - 停用未注册人员阻止注册，启用后可注册
+ok 32 - 停用未注册人员阻止注册，启用后可注册
   ---
-  duration_ms: 214.0581
+  duration_ms: 197.1755
   type: 'test'
   ...
 # Subtest: 并发重复注册只创建一个账号
-ok 30 - 并发重复注册只创建一个账号
+ok 33 - 并发重复注册只创建一个账号
   ---
-  duration_ms: 126.0356
+  duration_ms: 138.9877
   type: 'test'
   ...
 # Subtest: 已注册人员锁定编号身份，姓名更正同步展示
-ok 31 - 已注册人员锁定编号身份，姓名更正同步展示
+ok 34 - 已注册人员锁定编号身份，姓名更正同步展示
   ---
-  duration_ms: 250.6638
+  duration_ms: 224.5341
   type: 'test'
   ...
 # Subtest: 停用已注册账号使会话和再次登录失效
-ok 32 - 停用已注册账号使会话和再次登录失效
+ok 35 - 停用已注册账号使会话和再次登录失效
   ---
-  duration_ms: 192.7694
+  duration_ms: 204.838
   type: 'test'
   ...
 # Subtest: 未注册名册可修改删除，编号唯一且不能停用自己
-ok 33 - 未注册名册可修改删除，编号唯一且不能停用自己
+ok 36 - 未注册名册可修改删除，编号唯一且不能停用自己
   ---
-  duration_ms: 109.1566
+  duration_ms: 130.2112
   type: 'test'
   ...
-1..33
-# tests 33
+1..36
+# tests 36
 # suites 0
-# pass 33
+# pass 36
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 32576.7673
+# duration_ms 34932.3391

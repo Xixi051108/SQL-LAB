@@ -1,5 +1,7 @@
 import { query, transaction, json } from "./db.js";
 import { gradeAnswer } from "./grading.js";
+import { isSQL, scoreVerdict } from "../shared/questions.js";
+import { validateResponse } from "./question-types.js";
 export const fail = (message, status = 400) =>
   Object.assign(new Error(message), { status });
 export async function getAttempt(id, user) {
@@ -56,7 +58,7 @@ export async function saveAnswers(id, user, answers) {
       return;
     }
     const questions = await query(
-      "SELECT id FROM exam_questions WHERE exam_id=?",
+      "SELECT id,snapshot FROM exam_questions WHERE exam_id=?",
       [a.exam_id],
       cx,
     );
@@ -68,6 +70,12 @@ export async function saveAnswers(id, user, answers) {
         answer.sql.length > 8000
       )
         throw fail("答案字段无效或不属于当前考试");
+      validateResponse(
+        json(
+          questions.find((q) => q.id === Number(answer.question_id)).snapshot,
+        ),
+        answer.sql,
+      );
       await query(
         "INSERT INTO answers(attempt_id,exam_question_id,sql_text,saved_at) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE sql_text=VALUES(sql_text),saved_at=VALUES(saved_at)",
         [id, answer.question_id, answer.sql, new Date()],
@@ -103,12 +111,20 @@ export async function processQueue() {
           // 已完成的评阅随题保存；重启或重试保留这三次结果，不重复请求模型。
           if (
             q.judgement &&
-            ["correct", "wrong", "blank", "review"].includes(q.verdict)
+            ["correct", "wrong", "blank", "review", "partial"].includes(
+              q.verdict,
+            )
           )
             continue;
-          const result = await gradeAnswer(json(q.snapshot), q.sql_text || "");
+          const result = await gradeAnswer(
+            json(q.snapshot),
+            q.sql_text || "",
+            q.points,
+          );
           const points =
-            result.verdict === "review" ? null : result.passed ? q.points : 0;
+            result.verdict === "review"
+              ? null
+              : (result.score ?? (result.passed ? q.points : 0));
           await query(
             "INSERT INTO answers(attempt_id,exam_question_id,sql_text,saved_at,score,verdict,feedback,judgement) VALUES(?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE score=VALUES(score),verdict=VALUES(verdict),feedback=VALUES(feedback),judgement=VALUES(judgement)",
             [
@@ -159,9 +175,10 @@ export async function reviewAnswer(
   reviewerId,
   verdict,
   note,
+  manualScore,
 ) {
   if (
-    !["correct", "wrong"].includes(verdict) ||
+    (manualScore === undefined && !["correct", "wrong"].includes(verdict)) ||
     typeof note !== "string" ||
     !note.trim() ||
     note.length > 2000
@@ -176,18 +193,35 @@ export async function reviewAnswer(
     if (!attempt) throw fail("答卷不存在", 404);
     if (attempt.status !== "review") throw fail("该答卷当前无需人工复核", 409);
     const [answer] = await query(
-      "SELECT a.id,a.verdict,eq.points FROM answers a JOIN exam_questions eq ON eq.id=a.exam_question_id WHERE a.attempt_id=? AND a.exam_question_id=?",
+      "SELECT a.id,a.verdict,eq.points,eq.snapshot FROM answers a JOIN exam_questions eq ON eq.id=a.exam_question_id WHERE a.attempt_id=? AND a.exam_question_id=?",
       [attemptId, questionId],
       cx,
     );
     if (!answer) throw fail("题目不属于该答卷", 404);
     if (answer.verdict !== "review")
       throw fail("该题已完成判定，不能重复复核", 409);
+    const sqlQuestion = isSQL(json(answer.snapshot));
+    if (sqlQuestion && manualScore !== undefined)
+      throw fail("SQL 编程题仍按正确或错误裁定");
+    const score =
+      manualScore === undefined
+        ? verdict === "correct"
+          ? answer.points
+          : 0
+        : manualScore;
+    if (
+      typeof score !== "number" ||
+      !Number.isFinite(score) ||
+      score < 0 ||
+      score > answer.points ||
+      Math.abs(score * 100 - Math.round(score * 100)) > 1e-6
+    )
+      throw fail("复核得分须在题目分值范围内，最多两位小数");
     await query(
       "UPDATE answers SET score=?,verdict=?,feedback=?,reviewed_by=?,reviewed_at=?,review_note=? WHERE id=?",
       [
-        verdict === "correct" ? answer.points : 0,
-        verdict === "correct" ? "correct" : "wrong",
+        score,
+        scoreVerdict(score, answer.points),
         `教师复核：${note.trim()}`,
         reviewerId,
         new Date(),

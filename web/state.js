@@ -29,6 +29,10 @@ export async function api(path, options = {}) {
   return data;
 }
 export const labels = {
+  single_choice: "单选题",
+  multiple_choice: "多选题",
+  fill_blank: "填空题",
+  short_answer: "简答题",
   select: "查询",
   insert: "插入",
   update: "更新",

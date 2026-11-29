@@ -7,6 +7,9 @@ import { seedQuestions } from "../server/fixtures.js";
 import { validateReference } from "../server/judge.js";
 import { migrateRoster } from "../server/roster.js";
 import { migrateJudging } from "../server/migrate.js";
+import { knowledgeQuestions } from "../server/knowledge-fixtures.js";
+import { isSQL } from "../shared/questions.js";
+import { validateSpec, referenceText } from "../server/question-types.js";
 if (!config.judge.password)
   throw new Error(
     "缺少 JUDGE_PASSWORD；请运行 node scripts/init-env.js 并配置 .env",
@@ -82,14 +85,18 @@ try {
       "INSERT INTO users(username,name,password_hash,role) VALUES('2026001001','王宁',?,'student')",
       [await hashPassword(process.env.STUDENT_PASSWORD || "Student123!")],
     );
-  for (const q of seedQuestions) {
+  for (const source of [...seedQuestions, ...knowledgeQuestions]) {
+    const q = { ...source, target_table: source.target_table || "students" };
+    const spec = isSQL(q) ? null : validateSpec(q.type, q.answer_spec);
+    if (spec && q.type !== "short_answer")
+      q.reference_sql = referenceText(q.type, spec);
     const [exists] = await query("SELECT id FROM questions WHERE title=?", [
       q.title,
     ]);
     if (exists) continue;
-    await validateReference(q);
+    if (isSQL(q)) await validateReference(q);
     await query(
-      "INSERT INTO questions(title,type,prompt,reference_sql,explanation,target_table,ordered,status,created_by) VALUES(?,?,?,?,?,?,?,'approved',?)",
+      "INSERT INTO questions(title,type,prompt,reference_sql,explanation,target_table,ordered,status,created_by,answer_spec) VALUES(?,?,?,?,?,?,?,'approved',?,?)",
       [
         q.title,
         q.type,
@@ -99,6 +106,7 @@ try {
         q.target_table,
         Boolean(q.ordered),
         teacher.id,
+        spec ? JSON.stringify(spec) : null,
       ],
     );
     console.log(`已验证并初始化：${q.title}`);

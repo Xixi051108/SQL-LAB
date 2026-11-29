@@ -1,5 +1,6 @@
 <script setup>
 import { formatSQL } from "../../shared/sql.js";
+import { isSQL, readParts } from "../../shared/questions.js";
 import { ref, computed, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter, onBeforeRouteLeave } from "vue-router";
 import {
@@ -31,6 +32,28 @@ let offset = 0,
   clock,
   autosave;
 const current = computed(() => attempt.value?.questions[index.value]);
+function setAnswer(value) {
+  answers.value[current.value.id] = value;
+  revision.value++;
+}
+function choose(key, checked) {
+  let parts = readParts(answers.value[current.value.id]);
+  parts =
+    current.value.type === "single_choice"
+      ? [key]
+      : checked
+        ? [...parts.filter((k) => k !== key), key]
+        : parts.filter((k) => k !== key);
+  setAnswer(parts.length ? JSON.stringify(parts.sort()) : "");
+}
+function fillBlank(i, value) {
+  const parts = Array.from(
+    { length: current.value.answer_spec.blanks.length },
+    (_, j) => readParts(answers.value[current.value.id])[j] || "",
+  );
+  parts[i] = value;
+  setAnswer(parts.some((x) => x.trim()) ? JSON.stringify(parts) : "");
+}
 const remaining = computed(() =>
   Math.max(
     0,
@@ -245,7 +268,7 @@ function prettify() {
           ></span>
         </div>
         <p class="muted small">切题时保存，作答中每 5 秒自动保存。</p>
-        <div class="schema-box">
+        <div v-if="isSQL(current)" class="schema-box">
           <h3><Database :size="16" />教学库结构</h3>
           <pre>{{ schema }}</pre>
         </div>
@@ -260,17 +283,81 @@ function prettify() {
           </div>
           <h2>{{ current.title }}</h2>
           <p class="problem-text">{{ current.prompt }}</p>
-          <div class="question-rule">
+          <div v-if="isSQL(current)" class="question-rule">
             每题一条 SQL · 每道题均使用独立初始数据 ·
             {{
               current.ordered ? "结果需按要求排序" : "未指定排序时不比较行顺序"
             }}
           </div>
         </div>
-        <div class="editor-panel">
+        <section v-if="!isSQL(current)" class="panel written-answer">
+          <div v-if="current.type.endsWith('_choice')" class="choice-list">
+            <label
+              v-for="(option, i) in current.answer_spec.options"
+              :key="i"
+              class="choice-answer"
+              ><input
+                :type="current.type === 'single_choice' ? 'radio' : 'checkbox'"
+                :name="'question-' + current.id"
+                :checked="
+                  readParts(answers[current.id]).includes(
+                    String.fromCharCode(65 + i),
+                  )
+                "
+                :disabled="remaining <= 0 || submitting"
+                @change="
+                  choose(String.fromCharCode(65 + i), $event.target.checked)
+                "
+              /><span
+                ><strong>{{ String.fromCharCode(65 + i) }}.</strong>
+                {{ option }}</span
+              ></label
+            >
+          </div>
+          <div v-else-if="current.type === 'fill_blank'" class="blank-answers">
+            <label v-for="(b, i) in current.answer_spec.blanks" :key="i"
+              >{{ b.label
+              }}<input
+                :value="readParts(answers[current.id])[i] || ''"
+                @input="fillBlank(i, $event.target.value)"
+                maxlength="500"
+                :disabled="remaining <= 0 || submitting"
+                :aria-label="b.label"
+            /></label>
+          </div>
+          <label v-else
+            >简答答案<textarea
+              :value="answers[current.id]"
+              @input="setAnswer($event.target.value)"
+              rows="10"
+              maxlength="8000"
+              :disabled="remaining <= 0 || submitting"
+              placeholder="按题目要求说明你的理解"
+            />
+          </label>
+          <p class="small muted" role="status">
+            {{
+              saveError ||
+              (saving
+                ? "正在保存…"
+                : revision !== savedRevision
+                  ? "有未保存的修改"
+                  : lastSaved
+                    ? "已保存 " + lastSaved
+                    : "尚未作答")
+            }}
+          </p>
+        </section>
+        <div v-if="isSQL(current)" class="editor-panel">
           <div class="editor-toolbar">
             <span><Code2 :size="17" />answer.sql</span>
-            <button class="format-button" :disabled="remaining <= 0 || submitting" @click="prettify">格式化</button>
+            <button
+              class="format-button"
+              :disabled="remaining <= 0 || submitting"
+              @click="prettify"
+            >
+              格式化
+            </button>
             <small>MySQL 8.0</small>
           </div>
           <div class="editor-body">

@@ -1,5 +1,5 @@
 <script setup>
-import { formatSQL } from "../../shared/sql.js";
+import { isSQL, displayAnswer } from "../../shared/questions.js";
 import { ref, computed, onMounted, onUnmounted } from "vue";
 import { useRoute } from "vue-router";
 import {
@@ -23,6 +23,7 @@ const verdictLabel = (value) =>
     blank: "未作答",
     error: "评阅异常",
     review: "待复核",
+    partial: "部分正确",
   })[value] || value;
 let timer;
 const total = computed(
@@ -37,7 +38,9 @@ async function load() {
     attempt.value = await api(`/attempts/${route.params.id}`);
     for (const q of attempt.value.questions)
       if (q.verdict === "review" && !reviewForms.value[q.id])
-        reviewForms.value[q.id] = { verdict: "", note: "" };
+        reviewForms.value[q.id] = isSQL(q)
+          ? { verdict: "", note: "" }
+          : { score: 0, note: "" };
     error.value = "";
     if (["graded", "error", "active"].includes(attempt.value.status))
       clearInterval(timer);
@@ -188,6 +191,9 @@ onUnmounted(() => clearInterval(timer));
             />
             <h2>{{ q.position }}. {{ q.title }}</h2>
             <span class="type-tag">{{ labels[q.type] }}</span>
+            <span v-if="q.verdict === 'partial'" class="badge amber"
+              >部分正确</span
+            >
           </div>
           <strong>{{
             q.verdict === "review" ? "待复核" : `${q.score} / ${q.points} 分`
@@ -211,11 +217,11 @@ onUnmounted(() => clearInterval(timer));
             <h4>
               {{ state.user.role === "teacher" ? "学生答案" : "我的答案" }}
             </h4>
-            <pre>{{ formatSQL(q.sql) || "未作答" }}</pre>
+            <pre>{{ displayAnswer(q, q.sql) || "未作答" }}</pre>
           </div>
           <div>
             <h4>参考答案</h4>
-            <pre>{{ formatSQL(q.reference_sql) }}</pre>
+            <pre>{{ displayAnswer(q, q.reference_sql, true) }}</pre>
           </div>
         </div>
         <div class="explanation">
@@ -223,17 +229,32 @@ onUnmounted(() => clearInterval(timer));
           <p>{{ q.explanation }}</p>
         </div>
         <section
+          v-if="q.type === 'short_answer' && q.answer_spec?.rubric"
+          class="explanation"
+        >
+          <strong>评分点</strong>
+          <p v-for="(r, i) in q.answer_spec.rubric" :key="i">
+            {{ i + 1 }}. {{ r.point }}（权重 {{ r.weight }}）
+          </p>
+        </section>
+        <section
           v-if="state.user.role === 'teacher' && q.judgement"
           class="review-evidence"
         >
           <h3>判题依据</h3>
           <p>
             <strong
-              >MySQL 执行判定：{{
-                verdictLabel(q.judgement.program.verdict)
+              >核验依据：{{
+                q.judgement.program
+                  ? verdictLabel(q.judgement.program.verdict)
+                  : "按评分点评阅"
               }}</strong
             >
-            · {{ q.judgement.program.feedback }}
+            ·
+            {{
+              q.judgement.program?.feedback ||
+              "简答题由三次 AI 独立判断各评分点"
+            }}
           </p>
           <div class="ai-votes">
             <article
@@ -256,7 +277,17 @@ onUnmounted(() => clearInterval(timer));
                 >
               </div>
               <small class="muted">{{ vote.model }}</small>
+              <small v-if="vote.score !== undefined"
+                >{{ vote.score }} / {{ q.points }} 分</small
+              >
               <p>{{ vote.reason }}</p>
+              <small v-if="vote.awarded"
+                >评分项：{{
+                  vote.awarded
+                    .map((ok, i) => i + 1 + (ok ? " ✓" : " ✗"))
+                    .join(" · ")
+                }}</small
+              >
             </article>
           </div>
         </section>
@@ -266,7 +297,7 @@ onUnmounted(() => clearInterval(timer));
           @submit.prevent="review(q)"
         >
           <h3>人工复核</h3>
-          <label
+          <label v-if="isSQL(q)"
             >复核结论<select
               v-model="reviewForms[q.id].verdict"
               required
@@ -277,6 +308,16 @@ onUnmounted(() => clearInterval(timer));
               <option value="wrong">判为错误（0 分）</option>
             </select></label
           >
+          <label v-if="!isSQL(q)"
+            >复核得分<input
+              type="number"
+              v-model.number="reviewForms[q.id].score"
+              min="0"
+              :max="q.points"
+              step="0.01"
+              required
+              :disabled="reviewing !== null"
+          /></label>
           <label
             >复核理由<textarea
               v-model="reviewForms[q.id].note"

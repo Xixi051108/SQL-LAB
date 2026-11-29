@@ -1,0 +1,574 @@
+{
+  "date": "2026-11-29",
+  "profiles": [
+    {
+      "profile": "全对",
+      "attempt": 107,
+      "score": 100,
+      "questions": [
+        {
+          "type": "single_choice",
+          "score": 20,
+          "verdict": "correct",
+          "votes": [
+            {
+              "model": "deepseek-chat",
+              "round": 1,
+              "score": 20,
+              "reason": "学生选择 A，与标准答案“唯一且非空”完全一致。",
+              "awarded": [
+                true
+              ],
+              "verdict": "correct"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 2,
+              "score": 20,
+              "reason": "学生选择 A（唯一且非空），与标准答案完全一致。",
+              "awarded": [
+                true
+              ],
+              "verdict": "correct"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 3,
+              "score": 20,
+              "reason": "学生答案选择A，与标准答案A完全一致，正确。",
+              "awarded": [
+                true
+              ],
+              "verdict": "correct"
+            }
+          ]
+        },
+        {
+          "type": "multiple_choice",
+          "score": 20,
+          "verdict": "correct",
+          "votes": [
+            {
+              "model": "deepseek-chat",
+              "round": 1,
+              "score": 20,
+              "reason": "学生所选 A、C 与标准答案完全一致，COUNT 和 SUM 均为 SQL 聚合函数。",
+              "awarded": [
+                true
+              ],
+              "verdict": "correct"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 2,
+              "score": 20,
+              "reason": "学生答案选择 A、C，与标准答案 A. COUNT、C. SUM 完全一致，全部正确。",
+              "awarded": [
+                true
+              ],
+              "verdict": "correct"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 3,
+              "score": 20,
+              "reason": "学生答案选择了 A（COUNT）和 C（SUM），与标准答案完全一致，覆盖全部正确选项且无多余错误选项。",
+              "awarded": [
+                true
+              ],
+              "verdict": "correct"
+            }
+          ]
+        },
+        {
+          "type": "fill_blank",
+          "score": 20,
+          "verdict": "correct",
+          "votes": [
+            {
+              "model": "deepseek-chat",
+              "round": 1,
+              "score": 20,
+              "reason": "第1空学生填写WHERE，与标准答案WHERE完全匹配；第2空学生填写GROUP BY，与标准答案GROUP BY完全匹配（忽略大小写和首尾空白）。两空均正确。",
+              "awarded": [
+                true,
+                true
+              ],
+              "verdict": "correct"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 2,
+              "score": 20,
+              "reason": "第1空学生填WHERE，与标准答案WHERE一致；第2空填GROUP BY，与标准答案GROUP BY一致（忽略大小写和首尾空白）。两空均正确。",
+              "awarded": [
+                true,
+                true
+              ],
+              "verdict": "correct"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 3,
+              "score": 20,
+              "reason": "第1空学生答案为WHERE，与标准答案WHERE完全匹配；第2空学生答案为GROUP BY，与标准答案GROUP BY完全匹配（忽略大小写和首尾空白）。两空均正确。",
+              "awarded": [
+                true,
+                true
+              ],
+              "verdict": "correct"
+            }
+          ]
+        },
+        {
+          "type": "short_answer",
+          "score": 20,
+          "verdict": "correct",
+          "votes": [
+            {
+              "model": "deepseek-chat",
+              "round": 1,
+              "score": 20,
+              "reason": "学生答案完整覆盖两个评分点：原子性表述为“要么全部完成，要么全部不执行，失败时回滚”，与标准一致；持久性表述为“事务提交后，其结果应被永久保存，即使系统发生故障也不丢失”，与标准一致。",
+              "awarded": [
+                true,
+                true
+              ],
+              "verdict": "correct"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 2,
+              "score": 20,
+              "reason": "学生答案完整覆盖两个评分点：原子性表述为操作要么全部完成、要么全部不执行且失败时回滚；持久性表述为提交后结果永久保存、系统故障也不丢失。均与标准答案一致，无缺失或矛盾。",
+              "awarded": [
+                true,
+                true
+              ],
+              "verdict": "correct"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 3,
+              "score": 20,
+              "reason": "学生答案与参考答案一致：原子性准确说明事务操作要么全部完成、要么全部不执行且失败时回滚；持久性准确说明事务提交后结果永久保存、系统故障也不丢失。两个评分点均被正确覆盖。",
+              "awarded": [
+                true,
+                true
+              ],
+              "verdict": "correct"
+            }
+          ]
+        },
+        {
+          "type": "select",
+          "score": 20,
+          "verdict": "correct",
+          "votes": [
+            {
+              "model": "deepseek-chat",
+              "round": 1,
+              "reason": "查询字段、筛选条件、排序均符合要求，仅使用 students 表，无多余筛选。",
+              "verdict": "correct"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 2,
+              "reason": "查询字段、筛选条件、排序均与题干一致，仅使用 students 表。",
+              "verdict": "correct"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 3,
+              "reason": "查询字段、筛选条件、排序均符合题干要求，且仅使用 students 表。",
+              "verdict": "correct"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "profile": "部分对",
+      "attempt": 108,
+      "score": 60,
+      "questions": [
+        {
+          "type": "single_choice",
+          "score": 20,
+          "verdict": "correct",
+          "votes": [
+            {
+              "model": "deepseek-chat",
+              "round": 1,
+              "score": 20,
+              "reason": "学生选择A，与标准答案A完全一致，正确。",
+              "awarded": [
+                true
+              ],
+              "verdict": "correct"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 2,
+              "score": 20,
+              "reason": "学生选择 A（唯一且非空），与标准答案完全一致，正确。",
+              "awarded": [
+                true
+              ],
+              "verdict": "correct"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 3,
+              "score": 20,
+              "reason": "学生选择A，与标准答案A完全一致，正确。",
+              "awarded": [
+                true
+              ],
+              "verdict": "correct"
+            }
+          ]
+        },
+        {
+          "type": "multiple_choice",
+          "score": 0,
+          "verdict": "wrong",
+          "votes": [
+            {
+              "model": "deepseek-chat",
+              "round": 1,
+              "score": 0,
+              "reason": "标准答案为 A、C（COUNT 和 SUM）。学生仅选择 A，遗漏 C，多选题未完全匹配标准选项，因此不得分。",
+              "awarded": [
+                false
+              ],
+              "verdict": "wrong"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 2,
+              "score": 0,
+              "reason": "标准答案为 A、C（COUNT、SUM）。学生仅选择 A，缺少 C，多选题未完全匹配标准选项，因此不得分。",
+              "awarded": [
+                false
+              ],
+              "verdict": "wrong"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 3,
+              "score": 0,
+              "reason": "标准答案为 A、C（COUNT、SUM）。学生仅选择 A，漏选 C，多选题未完全匹配标准选项，故不得分。",
+              "awarded": [
+                false
+              ],
+              "verdict": "wrong"
+            }
+          ]
+        },
+        {
+          "type": "fill_blank",
+          "score": 10,
+          "verdict": "partial",
+          "votes": [
+            {
+              "model": "deepseek-chat",
+              "round": 1,
+              "score": 10,
+              "reason": "第1空填写WHERE，与标准答案一致，正确。第2空标准答案为GROUP BY（用于分组），学生填写ORDER BY（用于排序），关键字错误，不能得分。",
+              "awarded": [
+                true,
+                false
+              ],
+              "verdict": "partial"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 2,
+              "score": 10,
+              "reason": "第1空学生填 WHERE，与标准答案一致，得该空分。第2空标准答案为 GROUP BY，学生填 ORDER BY，用于排序而非分组，与标准答案不匹配，不得分。",
+              "awarded": [
+                true,
+                false
+              ],
+              "verdict": "partial"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 3,
+              "score": 10,
+              "reason": "第1空学生填写WHERE，与标准答案WHERE一致（忽略大小写），得分。第2空学生填写ORDER BY，标准答案为GROUP BY，二者不匹配，不得分。",
+              "awarded": [
+                true,
+                false
+              ],
+              "verdict": "partial"
+            }
+          ]
+        },
+        {
+          "type": "short_answer",
+          "score": 10,
+          "verdict": "partial",
+          "votes": [
+            {
+              "model": "deepseek-chat",
+              "round": 1,
+              "score": 10,
+              "reason": "原子性评分点：学生答案明确说明事务内操作要么全部成功、要么全部失败并回滚，正确覆盖该评分点，得1分。持久性评分点：学生答案仅解释了原子性，完全未提及持久性（提交后结果永久保存、系统故障后仍保留），未覆盖该评分点，不得分。",
+              "awarded": [
+                true,
+                false
+              ],
+              "verdict": "partial"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 2,
+              "score": 10,
+              "reason": "学生正确解释了原子性：事务内操作要么全部成功，要么全部失败并回滚，覆盖第一个评分点。但学生答案未提及持久性，未说明事务提交后结果永久保存及系统故障后仍能保留，第二个评分点不得分。",
+              "awarded": [
+                true,
+                false
+              ],
+              "verdict": "partial"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 3,
+              "score": 10,
+              "reason": "学生答案正确解释了原子性：事务内操作要么全部成功，要么全部失败并回滚，覆盖第一个评分点。但学生答案未提及持久性，未说明事务提交后结果永久保存、系统故障后仍能保留，第二个评分点未覆盖，不得分。",
+              "awarded": [
+                true,
+                false
+              ],
+              "verdict": "partial"
+            }
+          ]
+        },
+        {
+          "type": "select",
+          "score": 20,
+          "verdict": "correct",
+          "votes": [
+            {
+              "model": "deepseek-chat",
+              "round": 1,
+              "reason": "查询列依次为 id、name、age，筛选 major='计算机'，仅使用 students 表，并按 id 升序排列，完全符合题意。",
+              "verdict": "correct"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 2,
+              "reason": "查询列、筛选条件、表名和按 id 升序排序均符合题干要求，与参考 SQL 等价。",
+              "verdict": "correct"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 3,
+              "reason": "查询字段、筛选条件、排序均符合题干，且仅使用 students 表。",
+              "verdict": "correct"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "profile": "全错",
+      "attempt": 109,
+      "score": 0,
+      "questions": [
+        {
+          "type": "single_choice",
+          "score": 0,
+          "verdict": "wrong",
+          "votes": [
+            {
+              "model": "deepseek-chat",
+              "round": 1,
+              "score": 0,
+              "reason": "学生选择B（允许重复但非空），与标准答案A（唯一且非空）不一致，故不得分。",
+              "awarded": [
+                false
+              ],
+              "verdict": "wrong"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 2,
+              "score": 0,
+              "reason": "学生选择B（允许重复但非空），与标准答案A（唯一且非空）不一致，故不得分。",
+              "awarded": [
+                false
+              ],
+              "verdict": "wrong"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 3,
+              "score": 0,
+              "reason": "学生选择B（允许重复但非空），与标准答案A（唯一且非空）完全不符。主键必须唯一且非空，B项错误。",
+              "awarded": [
+                false
+              ],
+              "verdict": "wrong"
+            }
+          ]
+        },
+        {
+          "type": "multiple_choice",
+          "score": 0,
+          "verdict": "wrong",
+          "votes": [
+            {
+              "model": "deepseek-chat",
+              "round": 1,
+              "score": 0,
+              "reason": "标准答案为 A（COUNT）和 C（SUM）。学生选择 B（WHERE），并非聚合函数，且未包含任一正确选项，整体不匹配，故不得分。",
+              "awarded": [
+                false
+              ],
+              "verdict": "wrong"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 2,
+              "score": 0,
+              "reason": "标准答案为 A（COUNT）和 C（SUM）。学生选择 B（WHERE），未包含任何正确选项，且 WHERE 不是聚合函数，故完全错误。",
+              "awarded": [
+                false
+              ],
+              "verdict": "wrong"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 3,
+              "score": 0,
+              "reason": "标准答案为 A（COUNT）和 C（SUM）。学生选择 B（WHERE），既不是聚合函数，也未匹配任何正确选项，因此完全错误。",
+              "awarded": [
+                false
+              ],
+              "verdict": "wrong"
+            }
+          ]
+        },
+        {
+          "type": "fill_blank",
+          "score": 0,
+          "verdict": "wrong",
+          "votes": [
+            {
+              "model": "deepseek-chat",
+              "round": 1,
+              "score": 0,
+              "reason": "第1空标准答案为WHERE，学生填HAVING，错误（HAVING用于分组后筛选）。第2空标准答案为GROUP BY，学生填ORDER BY，错误（ORDER BY用于排序）。两空均未匹配。",
+              "awarded": [
+                false,
+                false
+              ],
+              "verdict": "wrong"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 2,
+              "score": 0,
+              "reason": "第1空标准答案为WHERE，学生答HAVING，错误；第2空标准答案为GROUP BY，学生答ORDER BY，错误。两空均未匹配。",
+              "awarded": [
+                false,
+                false
+              ],
+              "verdict": "wrong"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 3,
+              "score": 0,
+              "reason": "第1空标准答案为 WHERE（分组前筛选行），学生填 HAVING（用于分组后筛选），错误；第2空标准答案为 GROUP BY（按指定列分组），学生填 ORDER BY（用于排序），错误。两空均未匹配。",
+              "awarded": [
+                false,
+                false
+              ],
+              "verdict": "wrong"
+            }
+          ]
+        },
+        {
+          "type": "short_answer",
+          "score": 0,
+          "verdict": "wrong",
+          "votes": [
+            {
+              "model": "deepseek-chat",
+              "round": 1,
+              "score": 0,
+              "reason": "学生答案仅说明索引用于提高查询效率，未涉及事务原子性（全部成功或全部失败并回滚）和持久性（提交后结果永久保存、故障后仍保留）的任何内容，两个评分点均未覆盖，不得分。",
+              "awarded": [
+                false,
+                false
+              ],
+              "verdict": "wrong"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 2,
+              "score": 0,
+              "reason": "学生答案仅说明索引用于提高查询效率，未涉及事务原子性（操作要么全部成功要么全部失败并回滚）和持久性（提交后结果永久保存、系统故障后仍保留）的任何内容，两个评分点均未覆盖，不得分。",
+              "awarded": [
+                false,
+                false
+              ],
+              "verdict": "wrong"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 3,
+              "score": 0,
+              "reason": "学生答案仅说明索引用于提高查询效率，未涉及事务的原子性和持久性。原子性评分点要求解释事务操作要么全部成功、要么全部失败并回滚，未提及；持久性评分点要求解释事务提交后结果永久保存、系统故障后仍能保留，未提及。两个评分点均未覆盖，不得分。",
+              "awarded": [
+                false,
+                false
+              ],
+              "verdict": "wrong"
+            }
+          ]
+        },
+        {
+          "type": "select",
+          "score": 0,
+          "verdict": "wrong",
+          "votes": [
+            {
+              "model": "deepseek-chat",
+              "round": 1,
+              "reason": "学生 SQL 仅为 SELECT 1，未从 students 表查询 id、name、age 字段，未按 major='计算机' 筛选，也未按 id 升序排序，完全不符合题目要求。",
+              "verdict": "wrong"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 2,
+              "reason": "学生SQL仅查询常量1，未从students表选取id、name、age，也未按专业筛选和按id升序排序，完全不满足题目要求。",
+              "verdict": "wrong"
+            },
+            {
+              "model": "deepseek-chat",
+              "round": 3,
+              "reason": "学生SQL为SELECT 1，未查询students表的id、name、age字段，缺少专业筛选和按id升序排序，完全不满足题干要求。",
+              "verdict": "wrong"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "controlledReview": {
+    "simulated": true,
+    "votes": [
+      "correct",
+      "correct",
+      "wrong"
+    ],
+    "score": 100,
+    "reviewer": "陈明"
+  }
+}

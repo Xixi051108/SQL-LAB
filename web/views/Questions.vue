@@ -14,6 +14,13 @@ import {
 import { api, notify, labels, statuses } from "../state.js";
 import { useDialog } from "../dialog.js";
 import { formatSQL } from "../../shared/sql.js";
+import { isSQL, specOf } from "../../shared/questions.js";
+const emptySpec = () => ({
+  options: ["", "", "", ""],
+  correct_options: [],
+  blanks: [{ label: "第 1 空", answers: [""] }],
+  rubric: [{ point: "", weight: 1 }],
+});
 const route = useRoute(),
   questions = ref([]),
   search = ref(""),
@@ -43,10 +50,19 @@ const blank = () => ({
   target_table: "students",
   ordered: false,
   source: "manual",
+  answer_spec: emptySpec(),
 });
 function edit(q) {
   form.value = q
-    ? { ...q, reference_sql: formatSQL(q.reference_sql), ordered: Boolean(q.ordered) }
+    ? {
+        ...q,
+        reference_sql: isSQL(q) ? formatSQL(q.reference_sql) : q.reference_sql,
+        ordered: Boolean(q.ordered),
+        answer_spec: {
+          ...emptySpec(),
+          ...JSON.parse(JSON.stringify(specOf(q))),
+        },
+      }
     : blank();
   error.value = "";
   ai.value = "";
@@ -76,11 +92,13 @@ async function generate() {
   busy.value = true;
   error.value = "";
   try {
+    const generated = await api("/questions/generate", {
+      method: "POST",
+      body: { type: form.value.type, requirement: ai.value },
+    });
     form.value = {
-      ...(await api("/questions/generate", {
-        method: "POST",
-        body: { type: form.value.type, requirement: ai.value },
-      })),
+      ...generated,
+      answer_spec: { ...emptySpec(), ...specOf(generated) },
     };
     notify("草稿已生成");
   } catch (e) {
@@ -244,13 +262,19 @@ onMounted(async () => {
       <form @submit.prevent="save">
         <div class="form-columns">
           <label
-            >题型<select v-model="form.type">
+            >题型<select
+              v-model="form.type"
+              @change="
+                form.answer_spec = emptySpec();
+                form.reference_sql = '';
+              "
+            >
               <option v-for="(name, key) in labels" :key="key" :value="key">
                 {{ name }}
               </option>
             </select></label
           ><label
-            >目标表<select v-model="form.target_table">
+            >目标表<select v-model="form.target_table" v-if="isSQL(form)">
               <option
                 v-for="t in [
                   'students',
@@ -300,9 +324,145 @@ onMounted(async () => {
             rows="3"
             maxlength="6000"
             placeholder="写清输出字段、影响范围及表结构要求"
-          /></label
-        ><label
-          >参考 SQL<textarea
+          />
+        </label>
+        <section v-if="form.type.endsWith('_choice')" class="question-fields">
+          <h3>选项与正确答案</h3>
+          <div
+            v-for="(option, i) in form.answer_spec.options"
+            :key="i"
+            class="option-edit"
+          >
+            <label class="checkbox-label"
+              ><input
+                type="checkbox"
+                :value="String.fromCharCode(65 + i)"
+                v-model="form.answer_spec.correct_options"
+                @change="
+                  form.type === 'single_choice' &&
+                  (form.answer_spec.correct_options =
+                    form.answer_spec.correct_options.slice(-1))
+                "
+                :aria-label="String.fromCharCode(65 + i) + '为正确答案'"
+              />{{ String.fromCharCode(65 + i) }}</label
+            >
+            <input
+              v-model="form.answer_spec.options[i]"
+              required
+              maxlength="2000"
+              :aria-label="'选项 ' + String.fromCharCode(65 + i)"
+            />
+          </div>
+          <button
+            type="button"
+            class="text-button"
+            :disabled="form.answer_spec.options.length >= 8"
+            @click="form.answer_spec.options.push('')"
+          >
+            添加选项
+          </button>
+          <button
+            type="button"
+            class="text-button"
+            :disabled="form.answer_spec.options.length <= 2"
+            @click="
+              form.answer_spec.options.pop();
+              form.answer_spec.correct_options =
+                form.answer_spec.correct_options.filter(
+                  (k) => k.charCodeAt(0) - 65 < form.answer_spec.options.length,
+                );
+            "
+          >
+            移除末项
+          </button>
+        </section>
+        <section v-if="form.type === 'fill_blank'" class="question-fields">
+          <h3>填空答案</h3>
+          <div
+            v-for="(b, i) in form.answer_spec.blanks"
+            :key="i"
+            class="form-columns"
+          >
+            <label
+              >空 {{ i + 1 }} 名称<input
+                v-model="b.label"
+                required
+                maxlength="80" /></label
+            ><label
+              >可接受答案（用 | 分隔）<input
+                :value="b.answers.join(' | ')"
+                @input="b.answers = $event.target.value.split('|')"
+                required
+                maxlength="5000"
+                :aria-label="'第 ' + (i + 1) + ' 空答案'"
+            /></label>
+          </div>
+          <button
+            type="button"
+            class="text-button"
+            :disabled="form.answer_spec.blanks.length >= 20"
+            @click="
+              form.answer_spec.blanks.push({
+                label: '第 ' + (form.answer_spec.blanks.length + 1) + ' 空',
+                answers: [''],
+              })
+            "
+          >
+            添加空
+          </button>
+          <button
+            type="button"
+            class="text-button"
+            :disabled="form.answer_spec.blanks.length <= 1"
+            @click="form.answer_spec.blanks.pop()"
+          >
+            移除末空
+          </button>
+        </section>
+        <section v-if="form.type === 'short_answer'" class="question-fields">
+          <h3>评分点</h3>
+          <div
+            v-for="(r, i) in form.answer_spec.rubric"
+            :key="i"
+            class="rubric-edit"
+          >
+            <label
+              >评分点 {{ i + 1
+              }}<textarea
+                v-model="r.point"
+                required
+                rows="2"
+                maxlength="2000"
+              /></label
+            ><label
+              >权重<input
+                v-model.number="r.weight"
+                required
+                type="number"
+                min="1"
+                max="100"
+            /></label>
+          </div>
+          <button
+            type="button"
+            class="text-button"
+            :disabled="form.answer_spec.rubric.length >= 20"
+            @click="form.answer_spec.rubric.push({ point: '', weight: 1 })"
+          >
+            添加评分点
+          </button>
+          <button
+            type="button"
+            class="text-button"
+            :disabled="form.answer_spec.rubric.length <= 1"
+            @click="form.answer_spec.rubric.pop()"
+          >
+            移除末项
+          </button>
+        </section>
+        <label v-if="isSQL(form) || form.type === 'short_answer'"
+          >{{ isSQL(form) ? "参考 SQL" : "参考答案"
+          }}<textarea
             v-model="form.reference_sql"
             class="code-input"
             required
@@ -310,7 +470,7 @@ onMounted(async () => {
             maxlength="8000"
             spellcheck="false"
           /></label
-        ><label class="checkbox-label"
+        ><label v-if="isSQL(form)" class="checkbox-label"
           ><input
             type="checkbox"
             v-model="form.ordered"
@@ -323,7 +483,7 @@ onMounted(async () => {
             maxlength="6000"
           />
         </label>
-        <details>
+        <details v-if="isSQL(form)">
           <summary>查看教学库结构</summary>
           <pre class="schema-text">{{ schema }}</pre>
         </details>

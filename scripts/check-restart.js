@@ -83,7 +83,7 @@ try {
       title: "重启测试 " + i,
       starts_at: new Date(Date.now() - 60000),
       ends_at: new Date(Date.now() + 3600000),
-      questions: [{ id: q.id, points: 10 }],
+      questions: [{ id: q.id, points: 100 }],
     });
     exams.push(e.id);
     await t(`/exams/${e.id}/publish`, "POST", {});
@@ -111,7 +111,7 @@ try {
       attempts.map((id) => s(`/attempts/${id}`)),
     );
     if (results.every((r) => r.status === "graded")) {
-      for (const r of results) assert.equal(r.score, 10);
+      for (const r of results) assert.equal(r.score, 100);
       break;
     }
     if (i === 99) throw new Error("恢复任务未完成");

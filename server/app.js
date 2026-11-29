@@ -19,6 +19,8 @@ import {
   JudgeUnavailable,
 } from "./judge.js";
 import { generateQuestion } from "./ai.js";
+import { questionTypes, isSQL, specOf } from "../shared/questions.js";
+import { validateSpec, referenceText } from "./question-types.js";
 import {
   fail,
   getAttempt,
@@ -28,15 +30,7 @@ import {
   reviewAnswer,
 } from "./exams.js";
 
-export const types = [
-  "select",
-  "insert",
-  "update",
-  "delete",
-  "create_table",
-  "alter_table",
-  "drop_table",
-];
+export const types = questionTypes;
 function text(value, label, max = 160) {
   if (typeof value !== "string" || !value.trim() || value.length > max)
     throw fail(`${label}不能为空，且不能超过 ${max} 字符`);
@@ -50,21 +44,32 @@ function id(value) {
 function questionInput(body) {
   if (
     !types.includes(body.type) ||
-    !targets.includes(body.target_table) ||
-    typeof body.ordered !== "boolean"
+    (isSQL(body) &&
+      (!targets.includes(body.target_table) ||
+        typeof body.ordered !== "boolean"))
   )
     throw fail("题型、目标表或排序设置无效");
   const q = {
     title: text(body.title, "标题"),
     type: body.type,
     prompt: text(body.prompt, "题干", 6000),
-    reference_sql: text(body.reference_sql, "参考 SQL", 8000),
+    reference_sql:
+      isSQL(body) || body.type === "short_answer"
+        ? text(body.reference_sql, "参考答案", 8000)
+        : "",
     explanation: text(body.explanation, "解析", 6000),
-    target_table: body.target_table,
-    ordered: body.ordered,
+    target_table: isSQL(body) ? body.target_table : "students",
+    ordered: isSQL(body) ? body.ordered : false,
     source: body.source === "deepseek" ? "deepseek" : "manual",
   };
-  validateSQL(q.reference_sql, q.type);
+  if (isSQL(q)) {
+    q.answer_spec = null;
+    validateSQL(q.reference_sql, q.type);
+  } else {
+    q.answer_spec = validateSpec(q.type, body.answer_spec);
+    if (q.type !== "short_answer")
+      q.reference_sql = referenceText(q.type, q.answer_spec);
+  }
   return q;
 }
 export function createApp() {
@@ -303,7 +308,12 @@ export function createApp() {
     });
   });
   app.get("/api/questions", teacher, async (req, res) =>
-    res.json(await query("SELECT * FROM questions ORDER BY id DESC")),
+    res.json(
+      (await query("SELECT * FROM questions ORDER BY id DESC")).map((q) => ({
+        ...q,
+        answer_spec: q.answer_spec ? specOf(q) : null,
+      })),
+    ),
   );
   app.post("/api/questions/generate", teacher, async (req, res) => {
     if (!types.includes(req.body.type)) throw fail("请选择有效题型");
@@ -316,7 +326,7 @@ export function createApp() {
   app.post("/api/questions", teacher, async (req, res) => {
     const q = questionInput(req.body);
     const result = await query(
-      "INSERT INTO questions(title,type,prompt,reference_sql,explanation,target_table,ordered,source,created_by) VALUES(?,?,?,?,?,?,?,?,?)",
+      "INSERT INTO questions(title,type,prompt,reference_sql,explanation,target_table,ordered,source,created_by,answer_spec) VALUES(?,?,?,?,?,?,?,?,?,?)",
       [
         q.title,
         q.type,
@@ -327,6 +337,7 @@ export function createApp() {
         q.ordered,
         q.source,
         req.session.user.id,
+        q.answer_spec ? JSON.stringify(q.answer_spec) : null,
       ],
     );
     res.status(201).json({ id: result.insertId });
@@ -334,7 +345,7 @@ export function createApp() {
   app.put("/api/questions/:id", teacher, async (req, res) => {
     const q = questionInput(req.body);
     const result = await query(
-      "UPDATE questions SET title=?,type=?,prompt=?,reference_sql=?,explanation=?,target_table=?,ordered=?,source=?,status='draft' WHERE id=?",
+      "UPDATE questions SET title=?,type=?,prompt=?,reference_sql=?,explanation=?,target_table=?,ordered=?,source=?,answer_spec=?,status='draft' WHERE id=?",
       [
         q.title,
         q.type,
@@ -344,6 +355,7 @@ export function createApp() {
         q.target_table,
         q.ordered,
         q.source,
+        q.answer_spec ? JSON.stringify(q.answer_spec) : null,
         id(req.params.id),
       ],
     );
@@ -355,11 +367,19 @@ export function createApp() {
       id(req.params.id),
     ]);
     if (!q) throw fail("题目不存在", 404);
-    await validateReference(q);
+    if (isSQL(q)) await validateReference(q);
+    else validateSpec(q.type, q.answer_spec);
     // 验证期间发生编辑时，不把旧版本审核结果写回新题目。
     const update = await query(
-      "UPDATE questions SET status='approved' WHERE id=? AND reference_sql=? AND prompt=? AND type=? AND ordered=?",
-      [q.id, q.reference_sql, q.prompt, q.type, q.ordered],
+      "UPDATE questions SET status='approved' WHERE id=? AND reference_sql=? AND prompt=? AND type=? AND ordered=? AND answer_spec <=> CAST(? AS JSON)",
+      [
+        q.id,
+        q.reference_sql,
+        q.prompt,
+        q.type,
+        q.ordered,
+        q.answer_spec ? JSON.stringify(specOf(q)) : null,
+      ],
     );
     if (!update.affectedRows) throw fail("题目已变更，请重新审核", 409);
     res.json({ ok: true });
@@ -487,6 +507,8 @@ export function createApp() {
         cx,
       );
       if (!selected.length) throw fail("试卷不能为空");
+      if (selected.reduce((n, q) => n + q.points, 0) !== 100)
+        throw fail("试卷满分必须为 100 分，请调整题目分值");
       for (const item of selected) {
         const [q] = await query(
           "SELECT * FROM questions WHERE id=? AND status='approved' FOR SHARE",
@@ -568,6 +590,13 @@ export function createApp() {
         score: row.score,
         verdict: row.verdict,
         feedback: row.feedback,
+        answer_spec: showAnswers
+          ? specOf(q)
+          : q.type.endsWith("_choice")
+            ? { options: specOf(q).options }
+            : q.type === "fill_blank"
+              ? { blanks: specOf(q).blanks.map((b) => ({ label: b.label })) }
+              : null,
         review_note: row.review_note,
         reviewed_at: row.reviewed_at,
         reviewer_name: row.reviewer_name,
@@ -624,6 +653,7 @@ export function createApp() {
           req.session.user.id,
           req.body.verdict,
           req.body.note,
+          req.body.score,
         ),
       );
     },

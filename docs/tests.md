@@ -1,22 +1,24 @@
 # 测试记录
 
-最近执行日期：2026 年 11 月 28 日。Windows、Node.js 22.23.2、本机 MySQL 8.0.44。当前判题为同一 DeepSeek 模型独立评阅三次，配合真实 MySQL 执行核验；任何分歧、执行冲突或 AI 故障都转教师复核。
+最近执行日期：2026 年 11 月 29 日。Windows、Node.js 22.23.2、本机 MySQL 8.0.44。SQL 采用同一 DeepSeek 模型三次独立评阅及 MySQL 执行核验；知识题按选项、逐空或评分点给分，三次得分有分歧时转教师复核。
 
 ## 本次实际执行
 
 | 检查 | 命令或方式 | 结果 |
 |---|---|---|
-| 基础、安全及 AI 接口测试 | npm test | 21 项通过，0 失败 |
-| 集成测试 | npm run test:live | 33 项通过，0 失败；真实 MySQL + 本机可控 AI HTTP 响应 |
+| 基础、安全及 AI 接口测试 | npm test | 24 项通过，0 失败 |
+| 集成测试 | npm run test:live | 36 项通过，0 失败；真实 MySQL + 本机可控 AI HTTP 响应 |
 | DeepSeek 实际评阅 | node --env-file-if-exists=.env scripts/check-ai-judge.js | 独立请求三次，三次均 correct，与 MySQL 一致 |
 | 前端生产构建 | npm run build | 通过 |
 | 人工复核浏览器流程 | Edge + Playwright CLI，受控 correct/correct/wrong 意见 | 学生总分留空，教师看到三次意见并裁定，学生更新为 10/10；控制台无错误 |
 | 复核页手机布局 | 390×844 视口 | 文档宽度 390，三张意见卡片均保留，无横向溢出 |
 | 进程恢复 | node --env-file-if-exists=.env scripts/check-restart.js | 真实进程停止重启，会话、离线到期答卷及待判任务恢复；AI 使用本机测试响应 |
-| 普通页面回归 | node --env-file-if-exists=.env scripts/check-ui.js | 真实模型三次评阅配合 MySQL，教师管理、学生作答与恢复、最终 20/20，通过 |
+| 普通页面回归 | node --env-file-if-exists=.env scripts/check-ui.js | 本次重跑：真实模型三次评阅配合 MySQL，教师管理、学生作答与恢复、最终 100/100，通过；移动端无横向溢出，无脚本异常 |
+| 五题混合卷录屏 | node --env-file-if-exists=.env scripts/record-demo.js | 真实模型：全对100、部分对60、全错0；部分作答的填空和简答均10/20；无脚本异常 |
+| 新版人工复核录屏 | 同脚本，独立3102端口、本机模拟三次意见 | 明确标注受控模拟；2:1分歧不多数决，总分留空，教师裁定后100/100并留档 |
 | 历史库升级 | node --env-file-if-exists=.env scripts/check-roster.js | 在独立临时库重建旧版结构，重复迁移保留原答案、成绩、编号和关联 |
 
-自动化合计 54 个测试函数。用例表按业务场景拆分为 78 条，函数数与场景数采用不同统计口径。旧版出题 API 和录屏的记录保留为历史证据，未冒充本次重新执行。
+自动化合计 60 个测试函数。用例表按业务场景拆分为 90 条，函数数与场景数采用不同统计口径。上表单独的 DeepSeek 检查、旧版手机复核布局和旧版历史库迁移证据来自11月28日，本次真实模型与页面由混合卷录制和普通页面回归重新验证。视频已更新至11月29日，含教师和学生完整流程。
 
 ## 核心验证内容
 

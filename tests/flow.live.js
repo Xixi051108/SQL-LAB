@@ -10,6 +10,8 @@ import { formatSQL } from "../shared/sql.js";
 import { expireAttempts, processQueue, recoverQueue } from "../server/exams.js";
 import { migrateJudging } from "../server/migrate.js";
 import { startJudgeStub } from "./ai-server.js";
+import { knowledgeQuestions } from "../server/knowledge-fixtures.js";
+import { objectiveGrade } from "../server/question-types.js";
 let aiStub;
 const previousAI = { ...config.deepseek };
 let server, base;
@@ -115,7 +117,12 @@ async function makeExam(t, questions, delta = 3600000) {
     title: "集成测试 " + Date.now(),
     starts_at: new Date(Date.now() - 60000),
     ends_at: new Date(Date.now() + delta),
-    questions: questions.map((q) => ({ id: q.id, points: 10 })),
+    questions: questions.map((q, i) => ({
+      id: q.id,
+      points:
+        Math.floor(100 / questions.length) +
+        (i < 100 % questions.length ? 1 : 0),
+    })),
   });
   assert.equal(r.status, 201, JSON.stringify(r.data));
   examIds.push(r.data.id);
@@ -309,7 +316,7 @@ test("注册、权限、题库 CRUD、审核、快照及完整交卷计分", asy
   await processQueue();
   const result = await a(`/attempts/${aid}`);
   assert.equal(result.data.status, "graded");
-  assert.equal(result.data.score, 10);
+  assert.equal(result.data.score, 100);
   assert(!("judgement" in result.data.questions[0]));
   const teacherView = (await t(`/attempts/${aid}`)).data;
   assert.equal(teacherView.questions[0].judgement.votes.length, 3);
@@ -360,7 +367,7 @@ test("截止后拒绝写入，并按最后保存答案自动交卷", async () =>
   await expireAttempts();
   await processQueue();
   const r = await a(`/attempts/${aid}`);
-  assert.equal(r.data.score, 10);
+  assert.equal(r.data.score, 100);
   assert.equal(r.data.questions[0].sql, q.reference_sql);
   const b = client();
   await register(b);
@@ -400,7 +407,7 @@ test("DeepSeek 不可用时，仍可交卷，成绩留空并转人工复核", as
       ).status,
       200,
     );
-    assert.equal((await a(`/attempts/${aid}`)).data.score, 10);
+    assert.equal((await a(`/attempts/${aid}`)).data.score, 100);
   } finally {
     config.deepseek.key = previous;
   }
@@ -409,7 +416,9 @@ test("判题异常保留空成绩，教师可重试；恢复函数找回中断�
   const t = await teacher(),
     a = client();
   await register(a);
-  const q = (await t("/questions")).data.find((x) => x.status === "approved");
+  const q = (await t("/questions")).data.find(
+    (x) => x.status === "approved" && x.type === "select",
+  );
   const eid = await makeExam(t, [q]);
   const aid = (await a(`/exams/${eid}/start`, "POST", {})).data.id;
   const eq = (await a(`/attempts/${aid}`)).data.questions[0];
@@ -522,7 +531,7 @@ test("三次 AI 两票一致也不能多数决；教师复核有权限与理由�
     200,
   );
   const final = (await s(`/attempts/${aid}`)).data;
-  assert.equal(final.score, 10);
+  assert.equal(final.score, 100);
   assert.equal(final.status, "graded");
   assert.equal(final.questions[0].reviewer_name, "陈明");
   assert.equal(final.questions[0].review_note, "人工核对后确认正确");
@@ -557,7 +566,7 @@ test("AI 全票通过但执行不通过，必须复核；人工最终裁定可�
     ).status,
     200,
   );
-  assert.equal((await s(`/attempts/${aid}`)).data.score, 10);
+  assert.equal((await s(`/attempts/${aid}`)).data.score, 100);
 });
 
 test("三次 AI 全判错误且执行错误时自动记零分", async () => {
@@ -620,14 +629,14 @@ test("多题分批复核前总分留空，并发重复复核只接受一次", as
   const partial = (await s(`/attempts/${aid}`)).data;
   assert.equal(partial.status, "review");
   assert.equal(partial.score, null);
-  assert.equal(partial.questions[0].score, 10);
+  assert.equal(partial.questions[0].score, 50);
   await t(`/attempts/${aid}/questions/${questions[1].id}/review`, "POST", {
     verdict: "wrong",
     note: "第二题确认不通过",
   });
   const final = (await s(`/attempts/${aid}`)).data;
   assert.equal(final.status, "graded");
-  assert.equal(final.score, 10);
+  assert.equal(final.score, 50);
 });
 
 test("恢复队列复用已保存 AI 证据，待复核记录及原有历史成绩不被重置", async () => {
@@ -639,7 +648,7 @@ test("恢复队列复用已保存 AI 证据，待复核记录及原有历史成�
   await recoverQueue();
   await processQueue();
   assert.equal(aiStub.calls.length, before);
-  assert.equal((await s(`/attempts/${aid}`)).data.score, 10);
+  assert.equal((await s(`/attempts/${aid}`)).data.score, 100);
   aiStub.setResponse((input) => ({
     verdict: input.round === 3 ? "wrong" : "correct",
     reason: "分歧",
@@ -657,4 +666,184 @@ test("恢复队列复用已保存 AI 证据，待复核记录及原有历史成�
     (await query("SELECT id,status,score FROM attempts WHERE id=?", [aid]))[0],
     history,
   );
+});
+
+function mixedResponse(input) {
+  if (!input.student_answer && input.student_answer !== "")
+    return { verdict: "correct", reason: "SQL 参考答案通过" };
+  const awarded =
+    input.type === "short_answer"
+      ? [
+          input.student_answer.includes("原子性"),
+          input.student_answer.includes("持久性"),
+        ]
+      : objectiveGrade(input, input.student_answer, input.max_points).awarded;
+  return { awarded, reason: "按标准答案与评分点独立核对" };
+}
+async function mixedBank(t) {
+  const selected = [];
+  for (const q of knowledgeQuestions) {
+    const r = await t("/questions", "POST", q);
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    questionIds.push(r.data.id);
+    assert.equal(
+      (await t(`/questions/${r.data.id}/approve`, "POST", {})).status,
+      200,
+    );
+    selected.push({ id: r.data.id });
+  }
+  selected.push(
+    (await t("/questions")).data.find(
+      (q) => q.type === "select" && q.status === "approved",
+    ),
+  );
+  return selected;
+}
+test("五类混合题100分：全对、部分正确、全错；交卷前不泄露答案规则", async () => {
+  aiStub.setResponse(mixedResponse);
+  const t = await teacher(),
+    bank = await mixedBank(t),
+    eid = await makeExam(t, bank);
+  for (const [profile, expected] of [
+    ["full", 100],
+    ["partial", 60],
+    ["wrong", 0],
+  ]) {
+    const s = client();
+    await register(s);
+    const aid = (await s(`/exams/${eid}/start`, "POST", {})).data.id;
+    const qs = (await s(`/attempts/${aid}`)).data.questions;
+    assert(!JSON.stringify(qs).includes("correct_options"));
+    assert(!JSON.stringify(qs).includes("rubric"));
+    assert(!JSON.stringify(qs).includes("reference_sql"));
+    const sql = bank[4].reference_sql;
+    const good = [
+      '["A"]',
+      '["A","C"]',
+      '["WHERE","GROUP BY"]',
+      "原子性：全部成功或全部回滚。持久性：提交后结果永久保留，故障后也不丢失。",
+      sql,
+    ];
+    const partial = [
+      '["A"]',
+      '["A"]',
+      '["WHERE","ORDER BY"]',
+      "原子性：全部成功或全部回滚。",
+      sql,
+    ];
+    const bad = [
+      '["B"]',
+      '["B"]',
+      '["HAVING","ORDER BY"]',
+      "索引用来加速查询。",
+      "SELECT 1",
+    ];
+    const answers = (
+      profile === "full" ? good : profile === "partial" ? partial : bad
+    ).map((sql, i) => ({ question_id: qs[i].id, sql }));
+    assert.equal(
+      (await s(`/attempts/${aid}/submit`, "POST", { answers })).status,
+      200,
+    );
+    await processQueue();
+    const result = (await s(`/attempts/${aid}`)).data;
+    assert.equal(result.status, profile === "wrong" ? "review" : "graded");
+    // SQL 测试响应固定为正确；错误 SQL 会因与程序冲突转人工。
+    if (profile === "wrong") {
+      await t(`/attempts/${aid}/questions/${qs[4].id}/review`, "POST", {
+        verdict: "wrong",
+        note: "执行与题干均不符",
+      });
+    }
+    assert.equal((await s(`/attempts/${aid}`)).data.score, expected);
+    if (profile === "partial") {
+      assert.equal(result.questions[2].score, 10);
+      assert.equal(result.questions[3].score, 10);
+      assert.equal(result.questions[3].verdict, "partial");
+    }
+  }
+});
+test("简答三次分数分歧支持人工小数分，非法分值和重复复核被拒绝", async () => {
+  aiStub.setResponse((input) =>
+    input.type === "short_answer"
+      ? {
+          awarded: input.round === 3 ? [true, true] : [true, false],
+          reason: "评分点覆盖意见不同",
+        }
+      : mixedResponse(input),
+  );
+  const t = await teacher(),
+    bank = await mixedBank(t),
+    eid = await makeExam(t, bank),
+    s = client();
+  await register(s);
+  const aid = (await s(`/exams/${eid}/start`, "POST", {})).data.id,
+    qs = (await s(`/attempts/${aid}`)).data.questions;
+  const values = [
+    '["A"]',
+    '["A","C"]',
+    '["WHERE","GROUP BY"]',
+    "原子性：全部成功或全部回滚。",
+    bank[4].reference_sql,
+  ];
+  await s(`/attempts/${aid}/submit`, "POST", {
+    answers: values.map((sql, i) => ({ question_id: qs[i].id, sql })),
+  });
+  await processQueue();
+  const before = (await t(`/attempts/${aid}`)).data;
+  assert.equal(before.status, "review");
+  assert.equal(before.questions[3].judgement.program, null);
+  for (const score of [-1, 20.01, 10.001])
+    assert.equal(
+      (
+        await t(`/attempts/${aid}/questions/${qs[3].id}/review`, "POST", {
+          score,
+          note: "越界校验",
+        })
+      ).status,
+      400,
+    );
+  assert.equal(
+    (
+      await t(`/attempts/${aid}/questions/${qs[3].id}/review`, "POST", {
+        score: 12.5,
+        note: "按覆盖程度最终裁定",
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await s(`/attempts/${aid}`)).data.score, 92.5);
+});
+test("发布必须100分，并校验选择和填空的作答格式", async () => {
+  const t = await teacher(),
+    bank = await mixedBank(t);
+  const r = await t("/exams", "POST", {
+    title: "分值校验",
+    starts_at: new Date(Date.now() - 60000),
+    ends_at: new Date(Date.now() + 3600000),
+    questions: [{ id: bank[0].id, points: 20 }],
+  });
+  examIds.push(r.data.id);
+  assert.equal(
+    (await t(`/exams/${r.data.id}/publish`, "POST", {})).status,
+    400,
+  );
+  const eid = await makeExam(t, bank),
+    s = client();
+  await register(s);
+  const aid = (await s(`/exams/${eid}/start`, "POST", {})).data.id,
+    qs = (await s(`/attempts/${aid}`)).data.questions;
+  for (const [i, sql] of [
+    [0, '["A","B"]'],
+    [1, '["A","A"]'],
+    [2, '["WHERE"]'],
+  ])
+    assert.equal(
+      (
+        await s(`/attempts/${aid}/answers`, "PUT", {
+          answers: [{ question_id: qs[i].id, sql }],
+        })
+      ).status,
+      400,
+    );
 });
